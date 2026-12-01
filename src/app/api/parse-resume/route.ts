@@ -142,23 +142,89 @@ Only use information present in the resume.`,
         "SQL",
         "Java",
         "C++",
+        "C#",
+        ".NET",
+        "Go",
+        "Rust",
         "Machine Learning",
         "PyTorch",
         "TensorFlow",
         "Git",
         "AWS",
+        "Azure",
+        "GCP",
+        "Vertex AI",
         "Docker",
+        "Kubernetes",
+        "Terraform",
+        "Jenkins",
+        "Linux",
+        "CI/CD",
+        "DevOps",
+        "Selenium",
+        "Playwright",
+        "JMeter",
+        "SonarQube",
+        "ServiceNow",
+        "PowerShell",
         "HTML",
         "CSS",
+        "Angular",
+        "Vue",
+        "Django",
+        "Flask",
+        "MongoDB",
+        "PostgreSQL",
+        "MySQL",
+        "Redis",
+        "GraphQL",
+        "REST",
+        "Agile",
+        "Scrum",
+        "Jira",
+        "MATLAB",
+        "Power BI",
+        "Tableau",
+        "Swift",
+        "Kotlin",
+        "Flutter",
+        "PHP",
+        "Ruby",
         "Data Analysis",
         "Excel",
         "Figma",
         "Next.js",
       ];
-      skills = common.filter((s) => {
+      const found = common.filter((s) => {
         const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(text);
       });
+      // Also parse the resume's own Skills section, so tools that are
+      // not in the list above still get picked up.
+      const section = text.match(
+        /skills?\s*[:\-\u2013\u2014]\s*(.{20,600}?)(?=\s(?:experience|education|projects?|work history|certifications|awards|summary|objective|contact)\b|$)/i
+      );
+      const sectionSkills: string[] = [];
+      if (section) {
+        for (const raw of section[1].split(/[,;\u2022\u00b7|/\n]/)) {
+          const t = raw.trim().replace(/^[\u2022\-*]\s*/, "");
+          if (t.length < 2 || t.length > 35) continue;
+          if (t.split(/\s+/).length > 4) continue;
+          if (/[.!?]$/.test(t)) continue;
+          if (/\b(years?|experience|proficient|knowledge|ability|familiar|strong|working|excellent|built|developed|managed|led)\b/i.test(t)) continue;
+          if (/^\d+$/.test(t)) continue;
+          sectionSkills.push(t);
+        }
+      }
+      const seen = new Set<string>();
+      skills = [...found, ...sectionSkills]
+        .filter((s) => {
+          const k = s.toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .slice(0, 25);
     }
 
     // Heuristic contact/education extraction for anything the LLM missed
@@ -170,7 +236,7 @@ Only use information present in the resume.`,
     }
     if (!university) {
       const m = text.match(
-        /([A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+){0,3}\s(?:University|College)(?:\s+of\s+[A-Z][A-Za-z]+)?)/
+        /(?:[A-Z][a-z]+(?:\s[A-Z][a-z]+){0,3}\s(?:University|College)|(?:University|College)\s+of\s+[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/
       );
       if (m) university = m[1].trim();
     }
@@ -199,21 +265,54 @@ Only use information present in the resume.`,
       );
       if (m) {
         const y = parseInt(m[1], 10);
-        if (y >= 2024 && y <= 2032) graduationYear = y;
+        if (y >= 1950 && y <= 2032) graduationYear = y;
       }
     }
     if (!candidateName) {
-      // Resumes usually start with the name. Skip text that is clearly
-      // a title or section heading instead.
+      // Resumes usually start with the name, often in ALL CAPS.
+      // Skip text that is clearly a title or section heading instead.
       const stop = new Set([
         "software", "senior", "junior", "full", "front", "back", "data",
         "product", "project", "curriculum", "resume", "profile", "summary",
         "contact", "education", "experience", "skills", "objective",
       ]);
-      const m = text.match(/^([A-Z][a-z]+(?:\s[A-Z][a-z'.-]+){1,2})/);
+      const titleCase = text.match(/^([A-Z][a-z]+(?:\s[A-Z][a-z'.-]+){1,2})/);
+      const allCaps = text.match(
+        /^([A-Z][A-Z'.-]{1,}(?:\s[A-Z][A-Z'.-]{1,}){1,2})/
+      );
+      const m = titleCase || allCaps;
       if (m && !stop.has(m[1].split(" ")[0].toLowerCase())) {
-        candidateName = m[1];
+        candidateName = allCaps && !titleCase
+          ? m[1].toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+          : m[1];
       }
+    }
+
+    // Location from the contact header ("Plano, TX") — only the first
+    // 300 characters, so job locations further down don't leak in.
+    let location = "";
+    {
+      const m = text
+        .slice(0, 300)
+        .match(/([A-Z][a-z]+(?:\s[A-Z][a-z]+)?,\s[A-Z]{2})\b/);
+      if (m) location = m[1];
+    }
+
+    // No LLM summary? Build a short bio from the extracted facts so the
+    // profile's bio still gets filled in.
+    if (!summary) {
+      const creds = [
+        major,
+        university,
+        graduationYear ? `Class of ${graduationYear}` : "",
+      ]
+        .filter(Boolean)
+        .join(" \u00b7 ");
+      const skillBit = skills.length
+        ? ` Skilled in ${skills.slice(0, 5).join(", ")}.`
+        : "";
+      const built = `${creds ? creds + "." : ""}${skillBit}`.trim();
+      if (built.length >= 20) summary = built.slice(0, 240);
     }
 
     return NextResponse.json({
@@ -228,6 +327,7 @@ Only use information present in the resume.`,
       university: university || undefined,
       major: major || undefined,
       graduationYear,
+      location: location || undefined,
     });
   } catch (error) {
     console.error("parse-resume error:", error);

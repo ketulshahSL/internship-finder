@@ -88,6 +88,13 @@ export default function ProfilePage() {
           data.graduationYear,
           profile.graduationYear
         ),
+        preferredLocations:
+          data.location &&
+          (profile.preferredLocations.length === 0 ||
+            JSON.stringify(profile.preferredLocations) ===
+              JSON.stringify(mockStudent.preferredLocations))
+            ? [data.location]
+            : profile.preferredLocations,
       };
 
       setProfile(updated);

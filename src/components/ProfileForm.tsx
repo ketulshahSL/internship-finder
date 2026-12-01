@@ -108,11 +108,13 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           </label>
           <input
             type="number"
-            value={profile.graduationYear}
+            value={profile.graduationYear ?? ""}
             onChange={(e) =>
               setProfile({
                 ...profile,
-                graduationYear: parseInt(e.target.value) || 2027,
+                graduationYear: e.target.value
+                  ? parseInt(e.target.value)
+                  : undefined,
               })
             }
             className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 
-type Mode = "signin" | "signup" | "magic";
+type Mode = "signin" | "signup" | "magic" | "reset";
 
 export default function AuthPage() {
   const {
@@ -13,6 +13,7 @@ export default function AuthPage() {
     signInWithEmail,
     signUpWithEmail,
     signInWithMagicLink,
+    resetPassword,
     user,
   } = useAuth();
   const router = useRouter();
@@ -63,10 +64,15 @@ export default function AuthPage() {
             "Check your email to confirm your account (if confirmation is enabled)."
           );
         }
-      } else {
+      } else if (mode === "magic") {
         err = await signInWithMagicLink(email);
         if (!err) {
           setMessage("Magic link sent — check your email.");
+        }
+      } else {
+        err = await resetPassword(email);
+        if (!err) {
+          setMessage("Password reset link sent — check your email.");
         }
       }
       if (err) setError(err);
@@ -77,7 +83,7 @@ export default function AuthPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-2xl font-bold text-zinc-900">Sign in</h1>
+      <h1 className="text-2xl font-bold text-zinc-900">{mode === "reset" ? "Reset password" : "Sign in"}</h1>
       <p className="text-sm text-zinc-600 mt-1">
         Optional cloud sync for profile and applications. Demo mode works
         without an account.
@@ -142,7 +148,7 @@ export default function AuthPage() {
             className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
           />
         </div>
-        {mode !== "magic" && (
+        {mode !== "magic" && mode !== "reset" && (
           <div>
             <label className="block text-sm font-medium text-zinc-700 mb-1">
               Password
@@ -157,6 +163,17 @@ export default function AuthPage() {
             />
           </div>
         )}
+        {mode === "signin" && (
+          <p className="text-right text-sm">
+            <button
+              type="button"
+              onClick={() => setMode("reset")}
+              className="text-indigo-600 hover:text-indigo-800"
+            >
+              Forgot password?
+            </button>
+          </p>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {message && <p className="text-sm text-emerald-700">{message}</p>}
         <button
@@ -170,7 +187,9 @@ export default function AuthPage() {
               ? "Sign in"
               : mode === "signup"
                 ? "Create account"
-                : "Send magic link"}
+                : mode === "reset"
+                  ? "Send reset link"
+                  : "Send magic link"}
         </button>
       </form>
 

@@ -77,6 +77,7 @@ export async function POST(req: NextRequest) {
     let university = "";
     let major = "";
     let graduationYear: number | undefined;
+    let gpa: number | undefined;
 
     if (isLLMConfigured()) {
       try {
@@ -194,6 +195,38 @@ Only use information present in the resume.`,
         "Excel",
         "Figma",
         "Next.js",
+        "GitHub",
+        "GitHub Actions",
+        "Copilot",
+        "Cursor",
+        "Azure DevOps",
+        "DevSecOps",
+        "SRE",
+        "MCP",
+        "Gearset",
+        "Octopus Deploy",
+        "SQL Server",
+        "Databricks",
+        "Snowflake",
+        "Teradata",
+        "Bitbucket",
+        "Artifactory",
+        "Kafka",
+        "Elasticsearch",
+        "Helm",
+        "Ansible",
+        "Cypress",
+        "Postman",
+        "Splunk",
+        "Datadog",
+        "New Relic",
+        "PagerDuty",
+        "Grafana",
+        "Prometheus",
+        "Jira",
+        "Confluence",
+        "Workday",
+        "Salesforce",
       ];
       const found = common.filter((s) => {
         const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -202,7 +235,7 @@ Only use information present in the resume.`,
       // Also parse the resume's own Skills section, so tools that are
       // not in the list above still get picked up.
       const section = text.match(
-        /skills?\s*[:\-\u2013\u2014]\s*(.{20,600}?)(?=\s(?:experience|education|projects?|work history|certifications|awards|summary|objective|contact)\b|$)/i
+        /(?:skills?\s*[:\-\u2013\u2014]|(?:technical competencies|technologies|expertise)\b[^:]{0,60}[:\-\u2013\u2014])\s*(.{20,600}?)(?=\s(?:experience|education|projects?|work history|certifications|awards|summary|objective|contact|earlier career)\b|$)/i
       );
       const sectionSkills: string[] = [];
       if (section) {
@@ -211,20 +244,21 @@ Only use information present in the resume.`,
           if (t.length < 2 || t.length > 35) continue;
           if (t.split(/\s+/).length > 4) continue;
           if (/[.!?]$/.test(t)) continue;
-          if (/\b(years?|experience|proficient|knowledge|ability|familiar|strong|working|excellent|built|developed|managed|led)\b/i.test(t)) continue;
+          if (t.includes("&") || t.includes("(") || t.includes(")")) continue;
+          if (/\b(years?|experience|proficient|knowledge|ability|familiar|strong|working|excellent|built|developed|managed|led|strategy|governance|leadership|management|planning|transformation|delivery|oversight)\b/i.test(t)) continue;
           if (/^\d+$/.test(t)) continue;
           sectionSkills.push(t);
         }
       }
       const seen = new Set<string>();
-      skills = [...found, ...sectionSkills]
+      skills = [...sectionSkills, ...found]
         .filter((s) => {
           const k = s.toLowerCase();
           if (seen.has(k)) return false;
           seen.add(k);
           return true;
         })
-        .slice(0, 25);
+        .slice(0, 40);
     }
 
     // Heuristic contact/education extraction for anything the LLM missed
@@ -268,6 +302,34 @@ Only use information present in the resume.`,
         if (y >= 1950 && y <= 2032) graduationYear = y;
       }
     }
+    if (!graduationYear) {
+      // Fallback: a year inside the Education section, e.g.
+      // "B.S., Electrical Engineering | Kansas State University | Dec 1996".
+      // Prefer a month+year ("Dec 1996"), else the last year in the block.
+      const edu =
+        text.match(
+          /education\b(.{0,200}?)(?=\b(?:experience|skills|projects?|work history|certifications|awards|summary|objective|earlier career|contact)\b|$)/i
+        ) || text.match(/education\b(.{0,200})/i);
+      if (edu) {
+        const block = edu[1];
+        const monthYear = block.match(
+          /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+((?:19|20)\d{2})\b/i
+        );
+        if (monthYear) {
+          const y = parseInt(monthYear[1], 10);
+          if (y >= 1950 && y <= 2032) graduationYear = y;
+        } else {
+          const years = [...block.matchAll(/\b((?:19|20)\d{2})\b/g)]
+            .map((y) => parseInt(y[1], 10))
+            .filter((y) => y >= 1950 && y <= 2032);
+          if (years.length > 0) graduationYear = years[years.length - 1];
+        }
+      }
+    }
+    if (!gpa) {
+      const m = text.match(/\bGPA\b\s*[:\-]?\s*([0-4]\.\d{1,2})\b/i);
+      if (m) gpa = parseFloat(m[1]);
+    }
     if (!candidateName) {
       // Resumes usually start with the name, often in ALL CAPS.
       // Skip text that is clearly a title or section heading instead.
@@ -295,7 +357,22 @@ Only use information present in the resume.`,
       const m = text
         .slice(0, 300)
         .match(/([A-Z][a-z]+(?:\s[A-Z][a-z]+)?,\s[A-Z]{2})\b/);
-      if (m) location = m[1];
+      if (m) {
+        location = m[1];
+        // A corporate word can glue onto the city
+        // ("Technology Plano, TX") — drop it.
+        const corp = new Set([
+          "technology", "engineering", "solutions", "systems",
+          "services", "consulting", "global", "digital", "enterprise",
+          "technical", "leadership", "software", "group", "labs",
+          "industries", "partners", "company",
+        ]);
+        const comma = location.indexOf(",");
+        const words = location.slice(0, comma).split(" ");
+        if (words.length === 2 && corp.has(words[0].toLowerCase())) {
+          location = `${words[1]}${location.slice(comma)}`;
+        }
+      }
     }
 
     // No LLM summary? Build a short bio from the extracted facts so the
@@ -327,6 +404,7 @@ Only use information present in the resume.`,
       university: university || undefined,
       major: major || undefined,
       graduationYear,
+      gpa,
       location: location || undefined,
     });
   } catch (error) {

@@ -4,7 +4,7 @@ export interface StudentProfile {
   email: string;
   university: string;
   major: string;
-  graduationYear: number;
+  graduationYear?: number;
   gpa?: number;
   skills: string[];
   preferredLocations: string[];

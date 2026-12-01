@@ -71,7 +71,10 @@ export default function DashboardPage() {
           Welcome back, {profile.name.split(" ")[0]}
         </h1>
         <p className="text-zinc-600 mt-1">
-          {profile.major} · Class of {profile.graduationYear} ·{" "}
+          {profile.major}
+          {profile.graduationYear
+            ? ` · Class of ${profile.graduationYear}`
+            : ""} ·{" "}
           {profile.university}
         </p>
       </div>

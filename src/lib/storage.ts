@@ -62,7 +62,7 @@ export async function saveProfile(
           email: profile.email,
           university: profile.university,
           major: profile.major,
-          graduation_year: profile.graduationYear,
+          graduation_year: profile.graduationYear ?? null,
           gpa: profile.gpa ?? null,
           skills: profile.skills,
           preferred_locations: profile.preferredLocations,
@@ -158,23 +158,21 @@ export async function upsertApplication(app: Application): Promise<void> {
 function mapDbProfile(row: Record<string, unknown>, fallback: StudentProfile): StudentProfile {
   return {
     id: (row.user_id as string) || fallback.id,
-    name: (row.name as string) || fallback.name,
-    email: (row.email as string) || fallback.email,
-    university: (row.university as string) || fallback.university,
-    major: (row.major as string) || fallback.major,
-    graduationYear: (row.graduation_year as number) || fallback.graduationYear,
-    gpa: (row.gpa as number) ?? fallback.gpa,
-    skills: (row.skills as string[]) || fallback.skills,
-    preferredLocations:
-      (row.preferred_locations as string[]) || fallback.preferredLocations,
-    preferredIndustries:
-      (row.preferred_industries as string[]) || fallback.preferredIndustries,
+    name: (row.name as string) || "",
+    email: (row.email as string) || "",
+    university: (row.university as string) || "",
+    major: (row.major as string) || "",
+    graduationYear: (row.graduation_year as number | null) ?? undefined,
+    gpa: (row.gpa as number | null) ?? undefined,
+    skills: (row.skills as string[] | null) ?? [],
+    preferredLocations: (row.preferred_locations as string[] | null) ?? [],
+    preferredIndustries: (row.preferred_industries as string[] | null) ?? [],
     remotePreference:
       (row.remote_preference as StudentProfile["remotePreference"]) ||
       fallback.remotePreference,
-    bio: (row.bio as string) ?? fallback.bio,
-    resumeText: (row.resume_text as string) ?? fallback.resumeText,
-    resumeFileName: (row.resume_file_name as string) ?? fallback.resumeFileName,
+    bio: (row.bio as string | null) ?? undefined,
+    resumeText: (row.resume_text as string | null) ?? undefined,
+    resumeFileName: (row.resume_file_name as string | null) ?? undefined,
   };
 }
 

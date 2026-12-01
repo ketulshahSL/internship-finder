@@ -92,6 +92,7 @@ export default function ProfilePage() {
           data.graduationYear,
           profile.graduationYear
         ),
+        gpa: pick("gpa", data.gpa, profile.gpa),
         preferredLocations:
           data.location &&
           (profile.preferredLocations.length === 0 ||

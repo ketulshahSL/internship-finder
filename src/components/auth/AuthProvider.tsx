@@ -21,6 +21,7 @@ type AuthContextValue = {
     fullName?: string
   ) => Promise<string | null>;
   signInWithMagicLink: (email: string) => Promise<string | null>;
+  resetPassword: (email: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 };
 
@@ -98,6 +99,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error?.message ?? null;
   }
 
+  async function resetPassword(email: string) {
+    const supabase = createClient();
+    if (!supabase) return "Supabase is not configured";
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo:
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback?next=/auth/reset-password`
+          : undefined,
+    });
+    return error?.message ?? null;
+  }
+
   async function signOut() {
     const supabase = createClient();
     if (supabase) await supabase.auth.signOut();
@@ -113,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithMagicLink,
+        resetPassword,
         signOut,
       }}
     >

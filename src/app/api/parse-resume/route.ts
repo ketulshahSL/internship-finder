@@ -238,7 +238,7 @@ Only use information present in the resume.`,
       const m = text.match(
         /(?:[A-Z][a-z]+(?:\s[A-Z][a-z]+){0,3}\s(?:University|College)|(?:University|College)\s+of\s+[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/
       );
-      if (m) university = m[1].trim();
+      if (m) university = m[0].trim();
     }
     if (!major) {
       const majors = [

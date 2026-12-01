@@ -41,8 +41,10 @@ export async function loadProfile(
   return fallback;
 }
 
-export async function saveProfile(profile: StudentProfile): Promise<void> {
-  if (typeof window === "undefined") return;
+export async function saveProfile(
+  profile: StudentProfile
+): Promise<string | null> {
+  if (typeof window === "undefined") return null;
 
   // Always keep a local copy for offline / demo
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -54,7 +56,7 @@ export async function saveProfile(profile: StudentProfile): Promise<void> {
         data: { user },
       } = await supabase.auth.getUser();
       if (user) {
-        await supabase.from("profiles").upsert({
+        const { error } = await supabase.from("profiles").upsert({
           user_id: user.id,
           name: profile.name,
           email: profile.email,
@@ -71,9 +73,11 @@ export async function saveProfile(profile: StudentProfile): Promise<void> {
           resume_file_name: profile.resumeFileName ?? null,
           updated_at: new Date().toISOString(),
         });
+        if (error) return error.message;
       }
     }
   }
+  return null;
 }
 
 export async function loadApplications(

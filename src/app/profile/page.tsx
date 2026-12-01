@@ -42,11 +42,15 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setParseMessage(data.error || "Parse failed");
         const updated = { ...profile, resumeFileName: file.name };
         setProfile(updated);
         setResumeName(file.name);
-        await saveProfile(updated);
+        const saveError = await saveProfile(updated);
+        setParseMessage(
+          saveError
+            ? `${data.error || "Parse failed"} (Profile could not be saved to the database: ${saveError})`
+            : data.error || "Parse failed"
+        );
         return;
       }
 
@@ -99,11 +103,14 @@ export default function ProfilePage() {
 
       setProfile(updated);
       setResumeName(updated.resumeFileName || file.name);
-      await saveProfile(updated);
+      const saveError = await saveProfile(updated);
       setParseMessage(
-        data.source === "llm+parse"
+        (data.source === "llm+parse"
           ? `Parsed with AI — found ${data.skills?.length || 0} skills.`
-          : `Extracted text and ${data.skills?.length || 0} skills (heuristic). Add OPENAI_API_KEY for smarter parsing.`
+          : `Extracted text and ${data.skills?.length || 0} skills (heuristic). Add OPENAI_API_KEY for smarter parsing.`) +
+          (saveError
+            ? ` But the profile could not be saved to the database: ${saveError}`
+            : "")
       );
     } catch (err) {
       setParseMessage(err instanceof Error ? err.message : "Upload failed");

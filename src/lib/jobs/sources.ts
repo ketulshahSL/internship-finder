@@ -36,9 +36,10 @@ function extractSkills(text: string): string[] {
     "Figma",
   ];
   const lower = text.toLowerCase();
-  return common.filter((s) =>
-    new RegExp(`\\b${s.replace(".", "\\.")}\\b`, "i").test(lower)
-  );
+  return common.filter((s) => {
+    const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(lower);
+  });
 }
 
 export function classifyEmployment(
@@ -178,11 +179,8 @@ const GREENHOUSE_BOARDS = [
   "discord",
   "cloudflare",
   "databricks",
-  "notion",
   "robinhood",
-  "spotify",
   "dropbox",
-  "shopify",
 ];
 
 export async function fetchGreenhouseJobs(): Promise<{

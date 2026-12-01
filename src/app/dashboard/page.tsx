@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { mockStudent, mockInternships, mockApplications } from "@/lib/mock-data";
+import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
+import { rankInternships } from "@/lib/matching";
+import { RankedInternship, Application, StudentProfile } from "@/types";
+import InternshipCard from "@/components/InternshipCard";
+
+export default function DashboardPage() {
+  const [profile, setProfile] = useState<StudentProfile>(mockStudent);
+  const [ranked, setRanked] = useState<RankedInternship[]>([]);
+  const [applications, setApplications] = useState<Application[]>(mockApplications);
+
+  useEffect(() => {
+    loadProfile(mockStudent).then(setProfile);
+    loadApplications(mockApplications).then(setApplications);
+  }, []);
+
+  useEffect(() => {
+    const rankedList = rankInternships(mockInternships, profile);
+    setRanked(rankedList.slice(0, 4)); // top 4 for dashboard
+  }, [profile]);
+
+  const savedIds = new Set(applications.map((a) => a.internshipId));
+
+  async function handleSave(id: string) {
+    if (savedIds.has(id)) return;
+    const internship = mockInternships.find((i) => i.id === id);
+    if (!internship) return;
+    const newApp: Application = {
+      id: `app-${Date.now()}`,
+      internshipId: id,
+      internshipTitle: internship.title,
+      company: internship.company,
+      status: "saved",
+    };
+    await upsertApplication(newApp);
+    setApplications((prev) => [...prev, newApp]);
+  }
+
+  const stats = {
+    saved: applications.filter((a) => a.status === "saved").length,
+    applied: applications.filter((a) => a.status === "applied").length,
+    interview: applications.filter((a) => a.status === "interview").length,
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8">
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-zinc-900">
+          Welcome back, {profile.name.split(" ")[0]}
+        </h1>
+        <p className="text-zinc-600 mt-1">
+          {profile.major} · Class of {profile.graduationYear} ·{" "}
+          {profile.university}
+        </p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-3 gap-4 mb-10">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+          <div className="text-2xl font-bold text-zinc-900">{stats.saved}</div>
+          <div className="text-sm text-zinc-500">Saved</div>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+          <div className="text-2xl font-bold text-indigo-600">{stats.applied}</div>
+          <div className="text-sm text-zinc-500">Applied</div>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+          <div className="text-2xl font-bold text-emerald-600">
+            {stats.interview}
+          </div>
+          <div className="text-sm text-zinc-500">Interviews</div>
+        </div>
+      </div>
+
+      {/* Top matches */}
+      <div className="mb-6 flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-zinc-900">
+          Top matches for you
+        </h2>
+        <Link
+          href="/internships"
+          className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
+        >
+          View all →
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {ranked.map((internship) => (
+          <InternshipCard
+            key={internship.id}
+            internship={internship}
+            onSave={handleSave}
+            isSaved={savedIds.has(internship.id)}
+          />
+        ))}
+      </div>
+
+      {ranked.length === 0 && (
+        <p className="text-zinc-500 text-center py-12">
+          Complete your profile to see personalized matches.
+        </p>
+      )}
+    </div>
+  );
+}

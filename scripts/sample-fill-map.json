@@ -1,0 +1,10 @@
+{
+  "fields": [
+    { "label": "Full name", "selector": "input[name='name'], #name", "value": "Alex Rivera" },
+    { "label": "Email", "selector": "input[type='email'], input[name='email']", "value": "alex.rivera@university.edu" },
+    { "label": "University", "selector": "input[name='school'], input[name='university']", "value": "State University" },
+    { "label": "Major", "selector": "input[name='major']", "value": "Computer Science" },
+    { "label": "Cover letter", "selector": "textarea[name='cover_letter'], textarea[name='message']", "value": "Paste your generated cover letter here." }
+  ],
+  "warning": "Review every value before submit. The agent never auto-submits."
+}

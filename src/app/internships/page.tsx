@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useState, useMemo } from "react";
+import { mockStudent, mockInternships } from "@/lib/mock-data";
+import { rankInternships } from "@/lib/matching";
+import { RankedInternship, StudentProfile, Application, Internship } from "@/types";
+import InternshipCard from "@/components/InternshipCard";
+import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
+
+export default function InternshipsPage() {
+  const [profile, setProfile] = useState<StudentProfile>(mockStudent);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [jobs, setJobs] = useState<Internship[]>(mockInternships);
+  const [sources, setSources] = useState<string[]>(["Demo"]);
+  const [loadingJobs, setLoadingJobs] = useState(true);
+  const [search, setSearch] = useState("");
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [minScore, setMinScore] = useState(0);
+  const [useLive, setUseLive] = useState(true);
+  const [internOnly, setInternOnly] = useState(false);
+
+  useEffect(() => {
+    loadProfile(mockStudent).then(setProfile);
+    loadApplications([]).then(setApplications);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingJobs(true);
+    const qs = useLive ? "live=1" : "live=0";
+    fetch(`/api/jobs?${qs}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setJobs(data.jobs || mockInternships);
+        setSources(data.sources || ["Demo"]);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setJobs(mockInternships);
+          setSources(["Demo (offline)"]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingJobs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useLive]);
+
+  const ranked = useMemo(() => {
+    return rankInternships(jobs, profile);
+  }, [jobs, profile]);
+
+  const filtered = useMemo(() => {
+    return ranked.filter((i) => {
+      if (remoteOnly && !i.remote) return false;
+      if (internOnly && i.employmentKind !== "intern" && i.employmentKind !== "co-op") return false;
+      if (i.matchScore < minScore) return false;
+      if (search) {
+        const q = search.toLowerCase();
+        return (
+          i.title.toLowerCase().includes(q) ||
+          i.company.toLowerCase().includes(q) ||
+          i.location.toLowerCase().includes(q) ||
+          i.skills.some((s) => s.toLowerCase().includes(q))
+        );
+      }
+      return true;
+    });
+  }, [ranked, search, remoteOnly, internOnly, minScore]);
+
+  const savedIds = new Set(applications.map((a) => a.internshipId));
+
+  async function handleSave(id: string) {
+    if (savedIds.has(id)) return;
+    const internship = jobs.find((i) => i.id === id);
+    if (!internship) return;
+    const newApp: Application = {
+      id: `app-${Date.now()}`,
+      internshipId: id,
+      internshipTitle: internship.title,
+      company: internship.company,
+      status: "saved",
+    };
+    await upsertApplication(newApp);
+    setApplications((prev) => [...prev, newApp]);
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-zinc-900">Find Internships</h1>
+        <p className="text-zinc-600 mt-1">
+          Ranked by match to your profile · {filtered.length} results
+          {!loadingJobs && sources.length > 0 && (
+            <span className="text-zinc-400">
+              {" "}
+              · sources: {sources.join(", ")}
+            </span>
+          )}
+          {loadingJobs && <span className="text-zinc-400"> · loading…</span>}
+        </p>
+      </div>
+
+      <div className="mb-6 flex flex-col sm:flex-row gap-3 flex-wrap">
+        <input
+          type="search"
+          placeholder="Search title, company, skill..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1 min-w-[200px] rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <label className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={remoteOnly}
+            onChange={(e) => setRemoteOnly(e.target.checked)}
+            className="rounded border-zinc-300"
+          />
+          Remote only
+        </label>
+        <label className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={useLive}
+            onChange={(e) => setUseLive(e.target.checked)}
+            className="rounded border-zinc-300"
+          />
+          Live feeds
+        </label>
+        <label className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={internOnly}
+            onChange={(e) => setInternOnly(e.target.checked)}
+            className="rounded border-zinc-300"
+          />
+          Intern / co-op only
+        </label>
+        <select
+          value={minScore}
+          onChange={(e) => setMinScore(Number(e.target.value))}
+          className="rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          <option value={0}>Any match score</option>
+          <option value={50}>50%+ match</option>
+          <option value={70}>70%+ match</option>
+          <option value={80}>80%+ match</option>
+        </select>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {filtered.map((internship: RankedInternship) => (
+          <InternshipCard
+            key={internship.id}
+            internship={internship}
+            onSave={handleSave}
+            isSaved={savedIds.has(internship.id)}
+          />
+        ))}
+      </div>
+
+      {!loadingJobs && filtered.length === 0 && (
+        <div className="text-center py-16 text-zinc-500">
+          No internships match your current filters.
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,181 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useAuth } from "@/components/auth/AuthProvider";
+
+type Mode = "signin" | "signup" | "magic";
+
+export default function AuthPage() {
+  const {
+    configured,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithMagicLink,
+    user,
+  } = useAuth();
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  if (user) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
+        <p className="text-zinc-700 mb-4">
+          Signed in as <strong>{user.email}</strong>
+        </p>
+        <Link
+          href="/dashboard"
+          className="text-indigo-600 font-medium hover:text-indigo-800"
+        >
+          Go to dashboard →
+        </Link>
+      </div>
+    );
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    setLoading(true);
+    try {
+      if (!configured) {
+        setError(
+          "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local. Until then the app uses localStorage."
+        );
+        return;
+      }
+      let err: string | null = null;
+      if (mode === "signin") {
+        err = await signInWithEmail(email, password);
+        if (!err) router.push("/dashboard");
+      } else if (mode === "signup") {
+        err = await signUpWithEmail(email, password, name);
+        if (!err) {
+          setMessage(
+            "Check your email to confirm your account (if confirmation is enabled)."
+          );
+        }
+      } else {
+        err = await signInWithMagicLink(email);
+        if (!err) {
+          setMessage("Magic link sent — check your email.");
+        }
+      }
+      if (err) setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-12">
+      <h1 className="text-2xl font-bold text-zinc-900">Sign in</h1>
+      <p className="text-sm text-zinc-600 mt-1">
+        Optional cloud sync for profile and applications. Demo mode works
+        without an account.
+      </p>
+
+      {!configured && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Supabase keys not set — auth UI is ready but inactive. See
+          .env.example and supabase/schema.sql.
+        </div>
+      )}
+
+      <div className="mt-6 flex gap-2 text-sm">
+        {(
+          [
+            ["signin", "Password"],
+            ["signup", "Sign up"],
+            ["magic", "Magic link"],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMode(m)}
+            className={`rounded-full px-3 py-1 font-medium ${
+              mode === m
+                ? "bg-indigo-600 text-white"
+                : "bg-zinc-100 text-zinc-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={onSubmit} className="mt-6 space-y-4">
+        {mode === "signup" && (
+          <div>
+            <label className="block text-sm font-medium text-zinc-700 mb-1">
+              Full name
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            />
+          </div>
+        )}
+        <div>
+          <label className="block text-sm font-medium text-zinc-700 mb-1">
+            Email
+          </label>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+          />
+        </div>
+        {mode !== "magic" && (
+          <div>
+            <label className="block text-sm font-medium text-zinc-700 mb-1">
+              Password
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            />
+          </div>
+        )}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {message && <p className="text-sm text-emerald-700">{message}</p>}
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+        >
+          {loading
+            ? "Please wait…"
+            : mode === "signin"
+              ? "Sign in"
+              : mode === "signup"
+                ? "Create account"
+                : "Send magic link"}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-zinc-500">
+        <Link href="/dashboard" className="text-indigo-600 hover:text-indigo-800">
+          Continue without account →
+        </Link>
+      </p>
+    </div>
+  );
+}

@@ -3,7 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { mockInternships, mockStudent } from "@/lib/mock-data";
+import { mockStudent } from "@/lib/mock-data";
+import { fetchJobById } from "@/lib/jobs/client";
 import { StudentProfile, Internship, Application } from "@/types";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
 
@@ -29,6 +30,7 @@ function ApplyAgentInner() {
 
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [internship, setInternship] = useState<Internship | null>(null);
+  const [resolving, setResolving] = useState(true);
   const [step, setStep] = useState<Step>("prepare");
   const [coverLetter, setCoverLetter] = useState("");
   const [resumeNotes, setResumeNotes] = useState("");
@@ -41,10 +43,20 @@ function ApplyAgentInner() {
 
   useEffect(() => {
     loadProfile(mockStudent).then(setProfile);
-    if (internshipId) {
-      const found = mockInternships.find((i) => i.id === internshipId);
-      if (found) setInternship(found);
+    if (!internshipId) {
+      setResolving(false);
+      return;
     }
+    let cancelled = false;
+    fetchJobById(internshipId).then((found) => {
+      if (!cancelled) {
+        if (found) setInternship(found);
+        setResolving(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [internshipId]);
 
   async function prepareMaterials() {
@@ -101,6 +113,14 @@ function ApplyAgentInner() {
     };
     await upsertApplication(app);
     setStep("done");
+  }
+
+  if (resolving) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center text-zinc-500">
+        Loading…
+      </div>
+    );
   }
 
   if (!internshipId || !internship) {

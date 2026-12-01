@@ -2,32 +2,50 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { mockStudent, mockInternships, mockApplications } from "@/lib/mock-data";
+import { mockStudent, mockApplications } from "@/lib/mock-data";
+import { fetchJobs } from "@/lib/jobs/client";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
 import { rankInternships } from "@/lib/matching";
-import { RankedInternship, Application, StudentProfile } from "@/types";
+import {
+  RankedInternship,
+  Application,
+  StudentProfile,
+  Internship,
+} from "@/types";
 import InternshipCard from "@/components/InternshipCard";
 
 export default function DashboardPage() {
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
+  const [jobs, setJobs] = useState<Internship[]>([]);
+  const [loadingJobs, setLoadingJobs] = useState(true);
   const [ranked, setRanked] = useState<RankedInternship[]>([]);
   const [applications, setApplications] = useState<Application[]>(mockApplications);
 
   useEffect(() => {
     loadProfile(mockStudent).then(setProfile);
     loadApplications(mockApplications).then(setApplications);
+    let cancelled = false;
+    fetchJobs().then(({ jobs: liveJobs }) => {
+      if (!cancelled) {
+        setJobs(liveJobs);
+        setLoadingJobs(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    const rankedList = rankInternships(mockInternships, profile);
+    const rankedList = rankInternships(jobs, profile);
     setRanked(rankedList.slice(0, 4)); // top 4 for dashboard
-  }, [profile]);
+  }, [jobs, profile]);
 
   const savedIds = new Set(applications.map((a) => a.internshipId));
 
   async function handleSave(id: string) {
     if (savedIds.has(id)) return;
-    const internship = mockInternships.find((i) => i.id === id);
+    const internship = jobs.find((i) => i.id === id);
     if (!internship) return;
     const newApp: Application = {
       id: `app-${Date.now()}`,
@@ -100,7 +118,11 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {ranked.length === 0 && (
+      {loadingJobs && (
+        <p className="text-zinc-500 text-center py-12">Loading matches…</p>
+      )}
+
+      {!loadingJobs && ranked.length === 0 && (
         <p className="text-zinc-500 text-center py-12">
           Complete your profile to see personalized matches.
         </p>

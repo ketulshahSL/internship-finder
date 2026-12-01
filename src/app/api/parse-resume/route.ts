@@ -130,9 +130,10 @@ Only use information present in the resume.`,
         "Figma",
         "Next.js",
       ];
-      skills = common.filter((s) =>
-        new RegExp(`\\b${s.replace(".", "\\.")}\\b`, "i").test(text)
-      );
+      skills = common.filter((s) => {
+        const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(text);
+      });
     }
 
     return NextResponse.json({

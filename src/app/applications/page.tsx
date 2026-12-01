@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Application } from "@/types";
+import { Application, Internship } from "@/types";
+import { fetchJobs } from "@/lib/jobs/client";
 import { mockApplications, mockInternships } from "@/lib/mock-data";
 import { loadApplications, upsertApplication } from "@/lib/storage";
 import Link from "next/link";
@@ -17,9 +18,13 @@ const statusColors: Record<Application["status"], string> = {
 
 export default function ApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
+  const [liveJobs, setLiveJobs] = useState<Record<string, Internship>>({});
 
   useEffect(() => {
     loadApplications(mockApplications).then(setApplications);
+    fetchJobs().then(({ jobs }) => {
+      setLiveJobs(Object.fromEntries(jobs.map((j) => [j.id, j])));
+    });
   }, []);
 
   async function updateStatus(id: string, status: Application["status"]) {
@@ -85,9 +90,9 @@ export default function ApplicationsPage() {
       ) : (
         <div className="space-y-4">
           {applications.map((app) => {
-            const internship = mockInternships.find(
-              (i) => i.id === app.internshipId
-            );
+            const internship =
+              liveJobs[app.internshipId] ??
+              mockInternships.find((i) => i.id === app.internshipId);
             return (
               <div
                 key={app.id}

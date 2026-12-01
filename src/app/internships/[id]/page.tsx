@@ -3,7 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { mockInternships, mockStudent } from "@/lib/mock-data";
+import { mockStudent } from "@/lib/mock-data";
+import { fetchJobById } from "@/lib/jobs/client";
 import { rankInternships } from "@/lib/matching";
 import { RankedInternship, StudentProfile, Application } from "@/types";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
@@ -14,6 +15,7 @@ function InternshipDetailInner() {
 
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [internship, setInternship] = useState<RankedInternship | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genSource, setGenSource] = useState<string | null>(null);
@@ -30,17 +32,11 @@ function InternshipDetailInner() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      let found = mockInternships.find((i) => i.id === id);
-      if (!found) {
-        try {
-          const res = await fetch("/api/jobs?live=1&mock=1");
-          const data = await res.json();
-          found = (data.jobs || []).find((i: { id: string }) => i.id === id);
-        } catch {}
-      }
-      if (!cancelled && found) {
-        const ranked = rankInternships([found], profile)[0];
-        setInternship(ranked);
+      setLoaded(false);
+      const found = await fetchJobById(id);
+      if (!cancelled) {
+        setInternship(found ? rankInternships([found], profile)[0] : null);
+        setLoaded(true);
       }
     }
     load();
@@ -88,6 +84,14 @@ function InternshipDetailInner() {
     } finally {
       setGenerating(false);
     }
+  }
+
+  if (!loaded) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center text-zinc-500">
+        Loading internship…
+      </div>
+    );
   }
 
   if (!internship) {

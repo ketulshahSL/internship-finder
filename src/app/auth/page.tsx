@@ -48,7 +48,7 @@ export default function AuthPage() {
     try {
       if (!configured) {
         setError(
-          "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local. Until then the app uses localStorage."
+          "Sign-in is not set up yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel (Settings -> Environment Variables, Production), then redeploy. Until then, continue without an account — your data stays in this browser."
         );
         return;
       }
@@ -85,8 +85,11 @@ export default function AuthPage() {
 
       {!configured && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Supabase keys not set — auth UI is ready but inactive. See
-          .env.example and supabase/schema.sql.
+          Sign-in needs Supabase keys. Add NEXT_PUBLIC_SUPABASE_URL and
+          NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel (Settings -&gt;
+          Environment Variables, Production), run supabase/schema.sql in
+          your Supabase project&apos;s SQL editor, then redeploy. See
+          .env.example for the exact names.
         </div>
       )}
 

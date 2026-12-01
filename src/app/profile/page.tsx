@@ -54,12 +54,40 @@ export default function ProfilePage() {
         new Set([...(profile.skills || []), ...(data.skills || [])])
       );
 
+      // Fill contact/education fields from the resume, but never
+      // overwrite values the student already entered: only replace a
+      // field that is blank or still holds the demo placeholder.
+      const pick = <T,>(
+        field: keyof StudentProfile,
+        extracted: T | undefined,
+        current: T
+      ): T =>
+        extracted !== undefined &&
+        (current === undefined ||
+          current === "" ||
+          (mockStudent as unknown as Record<string, unknown>)[field as string] ===
+            current)
+          ? extracted
+          : current;
+
       const updated: StudentProfile = {
         ...profile,
         resumeFileName: data.fileName || file.name,
         resumeText: data.text,
         skills: mergedSkills,
-        bio: profile.bio || data.summary || profile.bio,
+        bio:
+          profile.bio && profile.bio !== mockStudent.bio
+            ? profile.bio
+            : data.summary || profile.bio,
+        name: pick("name", data.name, profile.name),
+        email: pick("email", data.email, profile.email),
+        university: pick("university", data.university, profile.university),
+        major: pick("major", data.major, profile.major),
+        graduationYear: pick(
+          "graduationYear",
+          data.graduationYear,
+          profile.graduationYear
+        ),
       };
 
       setProfile(updated);

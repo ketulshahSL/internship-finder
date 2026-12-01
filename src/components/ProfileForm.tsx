@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StudentProfile } from "@/types";
 
 interface Props {
@@ -18,6 +18,16 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
     profile.preferredIndustries.join(", ")
   );
   const [saved, setSaved] = useState(false);
+
+  // Keep the form in sync when the parent profile changes, e.g. after a
+  // resume upload extracts new skills/bio/contact details. Without this,
+  // useState keeps showing the values from the first render forever.
+  useEffect(() => {
+    setProfile(initialProfile);
+    setSkillsInput(initialProfile.skills.join(", "));
+    setLocationsInput(initialProfile.preferredLocations.join(", "));
+    setIndustriesInput(initialProfile.preferredIndustries.join(", "));
+  }, [initialProfile]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

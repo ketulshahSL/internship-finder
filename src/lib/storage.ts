@@ -119,6 +119,24 @@ export async function saveProfile(
   return null;
 }
 
+/**
+ * One row per job: the applications table has no uniqueness on
+ * internship_id, so the same job could be saved twice (two pages,
+ * a double tap, a save before state loaded) and the list would show
+ * the same job twice — more rows than the student actually saved.
+ * Keep the first occurrence per job (lists are newest-first).
+ */
+export function dedupeApplications(
+  apps: Application[]
+): Application[] {
+  const seen = new Set<string>();
+  return apps.filter((a) => {
+    if (seen.has(a.internshipId)) return false;
+    seen.add(a.internshipId);
+    return true;
+  });
+}
+
 export async function loadApplications(
   fallback: Application[] = []
 ): Promise<Application[]> {
@@ -129,20 +147,48 @@ export async function loadApplications(
   if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("applications")
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
-      if (data && data.length > 0) {
-        return data.map(mapDbApplication);
+      // A successful read — even an empty one — is authoritative.
+      // Only a failed read falls back to the offline copy, so a
+      // stale browser copy can never resurrect jobs that were
+      // removed from the database.
+      if (!error && data) {
+        const deduped = dedupeApplications(data.map(mapDbApplication));
+        try {
+          localStorage.setItem(
+            scopedKey(APPS_KEY_BASE, userId),
+            JSON.stringify(deduped)
+          );
+        } catch {}
+        // Self-heal: drop duplicate rows for the same job so the
+        // table stops growing extra rows the student never saved.
+        const dropped = data
+          .map(mapDbApplication)
+          .filter((a) => !deduped.some((d) => d.id === a.id));
+        if (dropped.length > 0) {
+          try {
+            await supabase
+              .from("applications")
+              .delete()
+              .in(
+                "id",
+                dropped.map((a) => a.id)
+              )
+              .eq("user_id", userId);
+          } catch {}
+        }
+        return deduped;
       }
     }
   }
 
   try {
     const raw = localStorage.getItem(scopedKey(APPS_KEY_BASE, userId));
-    if (raw) return JSON.parse(raw);
+    if (raw) return dedupeApplications(JSON.parse(raw));
   } catch {}
   // A signed-in user with no saved applications sees an empty list,
   // never demo applications: demo data is for logged-out browsing only.
@@ -192,15 +238,25 @@ export async function deleteApplication(id: string): Promise<void> {
   }
 }
 
-export async function upsertApplication(app: Application): Promise<void> {
-  if (typeof window === "undefined") return;
+export async function upsertApplication(
+  app: Application
+): Promise<Application> {
+  if (typeof window === "undefined") return app;
 
   const existing = await loadApplications([]);
-  const idx = existing.findIndex((a) => a.id === app.id);
+  // One row per job: if this job is already saved under a different
+  // row id (saved from another page, or twice in a row), update that
+  // row instead of adding a second one.
+  const byJob = existing.findIndex(
+    (a) => a.internshipId === app.internshipId
+  );
+  const merged: Application =
+    byJob >= 0 ? { ...existing[byJob], ...app, id: existing[byJob].id } : app;
+  const idx = existing.findIndex((a) => a.id === merged.id);
   const next =
     idx >= 0
-      ? existing.map((a, i) => (i === idx ? app : a))
-      : [...existing, app];
+      ? existing.map((a, i) => (i === idx ? merged : a))
+      : [...existing, merged];
   const userId = await currentUserId();
   localStorage.setItem(scopedKey(APPS_KEY_BASE, userId), JSON.stringify(next));
 
@@ -208,15 +264,15 @@ export async function upsertApplication(app: Application): Promise<void> {
     const supabase = createClient();
     if (supabase) {
       const base = {
-        id: app.id,
+        id: merged.id,
         user_id: userId,
-        internship_id: app.internshipId,
-        internship_title: app.internshipTitle,
-        company: app.company,
-        status: app.status,
-        applied_at: app.appliedAt ?? null,
-        notes: app.notes ?? null,
-        cover_letter: app.coverLetter ?? null,
+        internship_id: merged.internshipId,
+        internship_title: merged.internshipTitle,
+        company: merged.company,
+        status: merged.status,
+        applied_at: merged.appliedAt ?? null,
+        notes: merged.notes ?? null,
+        cover_letter: merged.coverLetter ?? null,
         updated_at: new Date().toISOString(),
       };
       // tailored_resume may not exist yet on databases set up before
@@ -224,12 +280,13 @@ export async function upsertApplication(app: Application): Promise<void> {
       // the whole save. The ALTER TABLE in schema.sql adds it.
       const { error } = await supabase
         .from("applications")
-        .upsert({ ...base, tailored_resume: app.tailoredResume ?? null });
+        .upsert({ ...base, tailored_resume: merged.tailoredResume ?? null });
       if (error && error.message.includes("tailored_resume")) {
         await supabase.from("applications").upsert(base);
       }
     }
   }
+  return merged;
 }
 
 function mapDbProfile(row: Record<string, unknown>, fallback: StudentProfile): StudentProfile {

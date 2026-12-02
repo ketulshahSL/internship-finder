@@ -78,8 +78,12 @@ function InternshipDetailInner() {
       coverLetter: coverLetter || undefined,
       tailoredResume: tailoredResume || undefined,
     };
-    await upsertApplication(newApp);
-    setApplications((prev) => [...prev, newApp]);
+    const saved = await upsertApplication(newApp);
+    // Store the row upsertApplication actually kept (see Find page).
+    setApplications((prev) => [
+      ...prev.filter((a) => a.internshipId !== id),
+      saved,
+    ]);
   }
 
   function downloadText(filename: string, text: string) {

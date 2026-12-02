@@ -131,8 +131,14 @@ export default function InternshipsPage() {
       company: internship.company,
       status: "saved",
     };
-    await upsertApplication(newApp);
-    setApplications((prev) => [...prev, newApp]);
+    const saved = await upsertApplication(newApp);
+    // Store the row upsertApplication actually kept: saving a job
+    // that's already saved collapses to one row, so keep that row's
+    // id in state or a later Remove would target a stale id.
+    setApplications((prev) => [
+      ...prev.filter((a) => a.internshipId !== id),
+      saved,
+    ]);
   }
 
   return (

@@ -64,6 +64,15 @@ function extractCandidateName(text: string, email: string): string {
 function extractUniversity(text: string): string {
   const tokens = text.split(/\s+/);
   const connectors = new Set(["of", "at", "the", "a", "&", "and", "for"]);
+  // A bare two-letter state code after a school name is a location
+  // suffix ("Dallas, TX"), never part of the name itself.
+  const US_STATES = new Set([
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID",
+    "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
+    "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
+    "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "DC",
+  ]);
   const stopRight = new Set([
     "bachelor", "bachelors", "master", "masters", "doctorate", "associate",
     "degree", "diploma", "major", "minor", "gpa", "graduated", "graduation",
@@ -88,6 +97,7 @@ function extractUniversity(text: string): string {
       const next = clean(raw);
       const low = next.toLowerCase();
       if (stopRight.has(low)) break;
+      if (US_STATES.has(next)) break;
       if (
         connectors.has(low) ||
         /^[A-Z][a-z]+$/.test(next) ||
@@ -97,6 +107,16 @@ function extractUniversity(text: string): string {
       } else break;
     }
     const words = tokens.slice(start, end + 1).map(clean);
+    // "The University of Texas at Dallas, Dallas, TX": the trailing
+    // city duplicates a word already in the name and is followed by a
+    // state code, so it is the location, not part of the school name.
+    const after = end + 1 < tokens.length ? clean(tokens[end + 1]) : "";
+    if (US_STATES.has(after) && words.length > 2) {
+      const last = words[words.length - 1].toLowerCase();
+      if (words.slice(0, -1).some((w) => w.toLowerCase() === last)) {
+        words.pop();
+      }
+    }
     while (
       words.length > 1 &&
       connectors.has(words[words.length - 1].toLowerCase())

@@ -267,6 +267,12 @@ function InternshipDetailInner() {
           >
             Open Apply Agent
           </Link>
+          <Link
+            href={`/practice?job=${internship.id}`}
+            className="inline-flex items-center rounded-lg border border-zinc-300 px-5 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            Practice interview
+          </Link>
           <button
             onClick={handleSave}
             disabled={isSaved}

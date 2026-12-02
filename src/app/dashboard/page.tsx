@@ -102,22 +102,35 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {/* Stats */}
+      {/* Stats — each one opens My Applications, the only place
+          that lists just the jobs the student saved/applied to.
+          (The "Top matches" below are recommendations, not the
+          saved list — tapping Saved and staying on this page was
+          reading as "saved jobs show unsaved jobs.") */}
       <div className="grid grid-cols-3 gap-4 mb-10">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+        <Link
+          href="/applications"
+          className="rounded-xl border border-zinc-200 bg-white p-4 text-center hover:border-indigo-300"
+        >
           <div className="text-2xl font-bold text-zinc-900">{stats.saved}</div>
           <div className="text-sm text-zinc-500">Saved</div>
-        </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+        </Link>
+        <Link
+          href="/applications"
+          className="rounded-xl border border-zinc-200 bg-white p-4 text-center hover:border-indigo-300"
+        >
           <div className="text-2xl font-bold text-indigo-600">{stats.applied}</div>
           <div className="text-sm text-zinc-500">Applied</div>
-        </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-center">
+        </Link>
+        <Link
+          href="/applications"
+          className="rounded-xl border border-zinc-200 bg-white p-4 text-center hover:border-indigo-300"
+        >
           <div className="text-2xl font-bold text-emerald-600">
             {stats.interview}
           </div>
           <div className="text-sm text-zinc-500">Interviews</div>
-        </div>
+        </Link>
       </div>
 
       {/* Top matches */}

@@ -5,7 +5,7 @@ import { StudentProfile } from "@/types";
 
 interface Props {
   initialProfile: StudentProfile;
-  onSave: (profile: StudentProfile) => void;
+  onSave: (profile: StudentProfile) => Promise<string | null>;
 }
 
 export default function ProfileForm({ initialProfile, onSave }: Props) {
@@ -18,6 +18,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
     profile.preferredIndustries.join(", ")
   );
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Keep the form in sync when the parent profile changes, e.g. after a
   // resume upload extracts new skills/bio/contact details. Without this,
@@ -29,7 +30,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
     setIndustriesInput(initialProfile.preferredIndustries.join(", "));
   }, [initialProfile]);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const updated: StudentProfile = {
       ...profile,
@@ -46,9 +47,15 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
         .map((s) => s.trim())
         .filter(Boolean),
     };
-    onSave(updated);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    const err = await onSave(updated);
+    if (err) {
+      setSaveError(err);
+      setSaved(false);
+    } else {
+      setSaveError(null);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    }
   }
 
   return (
@@ -62,7 +69,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
             type="text"
             value={profile.name}
             onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             required
           />
         </div>
@@ -74,7 +81,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
             type="email"
             value={profile.email}
             onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             required
           />
         </div>
@@ -88,7 +95,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
             onChange={(e) =>
               setProfile({ ...profile, university: e.target.value })
             }
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <div>
@@ -99,7 +106,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
             type="text"
             value={profile.major}
             onChange={(e) => setProfile({ ...profile, major: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <div>
@@ -117,7 +124,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
                   : undefined,
               })
             }
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <div>
@@ -136,7 +143,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
                 gpa: e.target.value ? parseFloat(e.target.value) : undefined,
               })
             }
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
       </div>
@@ -150,7 +157,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           value={skillsInput}
           onChange={(e) => setSkillsInput(e.target.value)}
           placeholder="Python, React, SQL, Machine Learning..."
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
 
@@ -163,7 +170,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           value={locationsInput}
           onChange={(e) => setLocationsInput(e.target.value)}
           placeholder="San Francisco, Remote, New York..."
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
 
@@ -176,7 +183,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           value={industriesInput}
           onChange={(e) => setIndustriesInput(e.target.value)}
           placeholder="Technology, FinTech, AI/ML..."
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
 
@@ -192,7 +199,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
               remotePreference: e.target.value as StudentProfile["remotePreference"],
             })
           }
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value="any">Any</option>
           <option value="remote">Remote only</option>
@@ -209,7 +216,7 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           value={profile.bio ?? ""}
           onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
           rows={3}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           placeholder="Tell companies a bit about yourself..."
         />
       </div>
@@ -224,6 +231,11 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
         {saved && (
           <span className="text-sm text-emerald-600 font-medium">
             Saved successfully!
+          </span>
+        )}
+        {saveError && (
+          <span className="text-sm text-red-600 font-medium">
+            Could not save to the database: {saveError}
           </span>
         )}
       </div>

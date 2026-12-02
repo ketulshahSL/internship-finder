@@ -19,9 +19,9 @@ export default function ProfilePage() {
     });
   }, []);
 
-  async function handleSave(updated: StudentProfile) {
+  async function handleSave(updated: StudentProfile): Promise<string | null> {
     setProfile(updated);
-    await saveProfile(updated);
+    return saveProfile(updated);
   }
 
   async function handleResumeUpload(e: React.ChangeEvent<HTMLInputElement>) {

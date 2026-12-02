@@ -66,6 +66,7 @@ export default function PracticePage() {
   const [selectedJobId, setSelectedJobId] = useState<string>("general");
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, PracticeAnswer>>({});
+  const [showSummary, setShowSummary] = useState(false);
 
   const [cameraState, setCameraState] = useState<
     "idle" | "ready" | "denied" | "nocam"
@@ -86,6 +87,8 @@ export default function PracticePage() {
   const previewRef = useRef<HTMLVideoElement | null>(null);
   const answersRef = useRef(answers);
   answersRef.current = answers;
+  const reviewRef = useRef<HTMLDivElement | null>(null);
+  const scrollAfterSaveRef = useRef(false);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) ?? null,
@@ -127,6 +130,18 @@ export default function PracticePage() {
       previewRef.current.srcObject = streamRef.current;
     }
   }, [cameraState, recording]);
+
+  // After a recording stops, bring the review into view instead of
+  // leaving it below the video, off-screen.
+  useEffect(() => {
+    if (scrollAfterSaveRef.current) {
+      scrollAfterSaveRef.current = false;
+      const t = setTimeout(() => {
+        reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+      return () => clearTimeout(t);
+    }
+  }, [answers]);
 
   async function startCamera() {
     setCameraError(null);
@@ -215,6 +230,7 @@ export default function PracticePage() {
     const finish = (videoUrl: string | null) => {
       const old = answers[current];
       if (old?.videoUrl) URL.revokeObjectURL(old.videoUrl);
+      scrollAfterSaveRef.current = true;
       setAnswers((prev) => ({
         ...prev,
         [current]: {
@@ -249,11 +265,33 @@ export default function PracticePage() {
     });
     setAnswers({});
     setCurrent(0);
+    setShowSummary(false);
     setSelectedJobId(jobId);
   }
 
-  function toggleCheck(index: number, checkIndex: number) {
-    setAnswers((prev) => {
+  function startOver() {
+    Object.values(answers).forEach((a) => {
+      if (a.videoUrl) URL.revokeObjectURL(a.videoUrl);
+    });
+    setAnswers({});
+    setCurrent(0);
+    setShowSummary(false);
+  }
+
+  const answeredCount = Object.keys(answers).length;
+  const answeredAll = answeredCount >= questions.length;
+
+  function jumpToQuestion(index: number) {
+    setCurrent(index);
+    setShowSummary(false);
+    if (answers[index]) {
+      setTimeout(() => {
+        reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+    }
+  }
+
+  function toggleCheck(index: number, checkIndex: number) {    setAnswers((prev) => {
       const answer = prev[index];
       if (!answer) return prev;
       const checks = [...answer.checks];
@@ -263,11 +301,16 @@ export default function PracticePage() {
   }
 
   if (authLoading) {
-    return <p className="mx-auto max-w-3xl px-4 py-12 text-zinc-600">Loading…</p>;
+    return (
+      <div className="min-h-screen bg-white">
+        <p className="mx-auto max-w-3xl px-4 py-12 text-zinc-600">Loading…</p>
+      </div>
+    );
   }
 
   if (!user) {
     return (
+      <div className="min-h-screen bg-white">
       <div className="mx-auto max-w-3xl px-4 py-12">
         <h1 className="text-2xl font-bold text-zinc-900">Mock Interview Practice</h1>
         <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -284,6 +327,7 @@ export default function PracticePage() {
           </Link>
         </div>
       </div>
+      </div>
     );
   }
 
@@ -291,6 +335,7 @@ export default function PracticePage() {
   const showPlayback = !recording && answer?.videoUrl;
 
   return (
+    <div className="min-h-screen bg-white">
     <div className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-bold text-zinc-900">Mock Interview Practice</h1>
       <p className="text-sm text-zinc-600 mt-1">
@@ -298,6 +343,155 @@ export default function PracticePage() {
         back and read the feedback. Nothing is recorded until you press
         start, and nothing ever leaves this browser.
       </p>
+
+      {answeredCount > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-zinc-600">
+            Answered {answeredCount} of {questions.length}
+          </span>
+          <button
+            onClick={() => setShowSummary(true)}
+            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            Submit for feedback →
+          </button>
+          {answeredAll && !showSummary && (
+            <span className="text-sm font-medium text-emerald-700">
+              All questions answered — submit for your feedback.
+            </span>
+          )}
+        </div>
+      )}
+
+      {showSummary && (
+        <div className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+          <h2 className="text-base font-semibold text-zinc-900">
+            Your feedback
+          </h2>
+          {(() => {
+            const list = Object.values(answers);
+            const avgDuration = Math.round(
+              list.reduce((s, a) => s + a.durationSec, 0) / list.length
+            );
+            const totalFillers = list.reduce(
+              (s, a) => s + a.feedback.fillerCount,
+              0
+            );
+            const withExample = list.filter(
+              (a) => a.feedback.hasExample
+            ).length;
+            const withOutcome = list.filter(
+              (a) => a.feedback.hasOutcome
+            ).length;
+            const paced = list.filter(
+              (a) => a.feedback.pace !== "unknown"
+            );
+            const avgWpm =
+              paced.length > 0
+                ? Math.round(
+                    paced.reduce((s, a) => s + a.feedback.wpm, 0) /
+                      paced.length
+                  )
+                : 0;
+            const totalWords = list.reduce(
+              (s, a) => s + a.feedback.words,
+              0
+            );
+            const avgFillerPer100 =
+              totalWords > 0
+                ? Math.round((totalFillers / totalWords) * 100 * 10) / 10
+                : 0;
+            return (
+              <>
+                <div className="mt-2 flex flex-wrap gap-4 text-sm text-zinc-600">
+                  <span>Answered {list.length} of {questions.length}</span>
+                  <span>Average answer: {formatElapsed(avgDuration)}</span>
+                  <span>Filler words total: {totalFillers}</span>
+                  <span>
+                    Specific example: {withExample}/{list.length}
+                  </span>
+                  <span>
+                    Ended with a result: {withOutcome}/{list.length}
+                  </span>
+                </div>
+                <ul className="mt-3 space-y-1">
+                  <li className="text-sm text-zinc-700">
+                    • You gave a specific example in {withExample} of{" "}
+                    {list.length} answers.
+                    {withExample < list.length &&
+                      " Interviewers remember stories — add one example per answer."}
+                  </li>
+                  <li className="text-sm text-zinc-700">
+                    • You ended with a result in {withOutcome} of{" "}
+                    {list.length} answers.
+                    {withOutcome < list.length &&
+                      " Finish each answer with what happened because of what you did."}
+                  </li>
+                  {paced.length > 0 && (
+                    <li className="text-sm text-zinc-700">
+                      • Pace averaged {avgWpm} words/min.
+                      {avgWpm < 110
+                        ? " A little slow — aim for a conversational speed."
+                        : avgWpm > 170
+                          ? " A little fast — slow down slightly so the interviewer can follow."
+                          : " Good conversational pace."}
+                    </li>
+                  )}
+                  <li className="text-sm text-zinc-700">
+                    • {totalFillers} filler words in total (
+                    {avgFillerPer100} per 100 words).
+                    {avgFillerPer100 > 4 &&
+                      " A silent pause sounds more confident than filling the gap."}
+                  </li>
+                </ul>
+              </>
+            );
+          })()}
+          <div className="mt-4 space-y-3">
+            {questions.map((q, i) => {
+              const a = answers[i];
+              if (!a) return null;
+              return (
+                <div
+                  key={i}
+                  className="rounded-lg border border-zinc-100 bg-zinc-50 p-3"
+                >
+                  <p className="text-sm font-medium text-zinc-900">{q}</p>
+                  <p className="mt-1 text-sm text-zinc-600">
+                    {formatElapsed(a.durationSec)} · {a.feedback.words} words
+                    {a.feedback.pace !== "unknown" &&
+                      ` · ${a.feedback.wpm} words/min`}
+                    {` · ${a.feedback.fillerCount} filler words`}
+                  </p>
+                  <p className="mt-1 text-sm text-zinc-700">
+                    {a.feedback.tips[0]}
+                  </p>
+                  <button
+                    onClick={() => jumpToQuestion(i)}
+                    className="mt-2 text-sm font-medium text-indigo-700 hover:text-indigo-900"
+                  >
+                    Watch &amp; review this answer →
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              onClick={() => setShowSummary(false)}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              Back to questions
+            </button>
+            <button
+              onClick={startOver}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              Practice again from the start
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6">
         <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -325,7 +519,7 @@ export default function PracticePage() {
             {questions.map((q, i) => (
               <li key={i}>
                 <button
-                  onClick={() => !recording && setCurrent(i)}
+                  onClick={() => !recording && jumpToQuestion(i)}
                   disabled={recording}
                   className={`w-full text-left rounded-lg border px-3 py-2 text-sm ${
                     i === current
@@ -435,7 +629,10 @@ export default function PracticePage() {
           )}
 
           {answer && !recording && (
-            <div className="mt-5 rounded-xl border border-zinc-200 bg-white p-4">
+            <div
+              ref={reviewRef}
+              className="mt-5 rounded-xl border border-zinc-200 bg-white p-4 scroll-mt-20"
+            >
               <h3 className="text-sm font-semibold text-zinc-900">
                 Your answer — {formatElapsed(answer.durationSec)}
               </h3>
@@ -494,6 +691,21 @@ export default function PracticePage() {
               >
                 Retake this question
               </button>
+              {current < questions.length - 1 ? (
+                <button
+                  onClick={() => setCurrent(current + 1)}
+                  className="mt-4 ml-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+                >
+                  Next question →
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowSummary(true)}
+                  className="mt-4 ml-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+                >
+                  Submit for feedback →
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -515,6 +727,7 @@ export default function PracticePage() {
           ))}
         </ul>
       </div>
+    </div>
     </div>
   );
 }

@@ -17,16 +17,16 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                href="/dashboard"
+                href="/auth#signup"
                 className="inline-flex items-center rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors"
               >
-                Open Dashboard
+                Create a free account →
               </Link>
               <Link
-                href="/internships"
+                href="/auth"
                 className="inline-flex items-center rounded-lg border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 transition-colors"
               >
-                Browse Internships
+                Sign in
               </Link>
             </div>
           </div>

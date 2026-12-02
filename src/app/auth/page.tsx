@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -24,6 +24,12 @@ export default function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // The landing page links here with #signup so a new visitor lands
+  // directly on the create-account form.
+  useEffect(() => {
+    if (window.location.hash === "#signup") setMode("signup");
+  }, []);
 
   if (user) {
     return (
@@ -57,7 +63,7 @@ export default function AuthPage() {
     try {
       if (!configured) {
         setError(
-          "Sign-in is not set up yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel (Settings -> Environment Variables, Production), then redeploy. Until then, continue without an account — your data stays in this browser."
+          "Sign-in is not set up yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel (Settings -> Environment Variables, Production), then redeploy."
         );
         return;
       }
@@ -93,8 +99,8 @@ export default function AuthPage() {
     <div className="mx-auto max-w-md px-4 py-12">
       <h1 className="text-2xl font-bold text-zinc-900">{mode === "reset" ? "Reset password" : "Sign in"}</h1>
       <p className="text-sm text-zinc-600 mt-1">
-        Optional cloud sync for profile and applications. Demo mode works
-        without an account.
+        An account is required — your profile, saved jobs, tailored
+        materials, and practice sessions are saved to it.
       </p>
 
       {!configured && (
@@ -140,7 +146,7 @@ export default function AuthPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
             />
           </div>
         )}
@@ -153,7 +159,7 @@ export default function AuthPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
           />
         </div>
         {mode !== "magic" && mode !== "reset" && (
@@ -167,7 +173,7 @@ export default function AuthPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
             />
           </div>
         )}
@@ -200,12 +206,6 @@ export default function AuthPage() {
                   : "Send magic link"}
         </button>
       </form>
-
-      <p className="mt-6 text-center text-sm text-zinc-500">
-        <Link href="/dashboard" className="text-indigo-600 hover:text-indigo-800">
-          Continue without account →
-        </Link>
-      </p>
     </div>
   );
 }

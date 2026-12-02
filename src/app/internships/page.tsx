@@ -24,6 +24,7 @@ export default function InternshipsPage() {
   const [minScore, setMinScore] = useState(0);
   const [useLive, setUseLive] = useState(true);
   const [internOnly, setInternOnly] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
 
   useEffect(() => {
     loadProfile(mockStudent).then(setProfile);
@@ -66,8 +67,11 @@ export default function InternshipsPage() {
     return rankInternships(jobs, profile);
   }, [jobs, profile]);
 
+  const savedIds = new Set(applications.map((a) => a.internshipId));
+
   const filtered = useMemo(() => {
     return ranked.filter((i) => {
+      if (savedOnly && !savedIds.has(i.id)) return false;
       if (remoteOnly && !i.remote) return false;
       if (internOnly && i.employmentKind !== "intern" && i.employmentKind !== "co-op") return false;
       if (i.matchScore < minScore) return false;
@@ -82,14 +86,12 @@ export default function InternshipsPage() {
       }
       return true;
     });
-  }, [ranked, search, remoteOnly, internOnly, minScore]);
+  }, [ranked, search, remoteOnly, internOnly, minScore, savedOnly, applications]);
 
   // Near you first, then remote, then other states, then worldwide.
   const grouped = useMemo(() => {
     return groupJobsByLocationBucket(filtered, profile.preferredLocations);
   }, [filtered, profile]);
-
-  const savedIds = new Set(applications.map((a) => a.internshipId));
 
   async function handleSave(id: string) {
     if (savedIds.has(id)) return;
@@ -139,7 +141,7 @@ export default function InternshipsPage() {
           placeholder="Search title, company, skill..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-w-[200px] rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="flex-1 min-w-[200px] rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         <label className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
           <input
@@ -168,10 +170,19 @@ export default function InternshipsPage() {
           />
           Intern / co-op only
         </label>
+        <label className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={savedOnly}
+            onChange={(e) => setSavedOnly(e.target.checked)}
+            className="rounded border-zinc-300"
+          />
+          Saved only
+        </label>
         <select
           value={minScore}
           onChange={(e) => setMinScore(Number(e.target.value))}
-          className="rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <option value={0}>Any match score</option>
           <option value={50}>50%+ match</option>
@@ -205,7 +216,9 @@ export default function InternshipsPage() {
 
       {!loadingJobs && filtered.length === 0 && (
         <div className="text-center py-16 text-zinc-500">
-          No internships match your current filters.
+          {savedOnly
+            ? "No saved jobs yet — save jobs from the list to see them here."
+            : "No internships match your current filters."}
         </div>
       )}
     </div>

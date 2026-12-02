@@ -9,6 +9,11 @@ import { rankInternships } from "@/lib/matching";
 import { RankedInternship, StudentProfile, Application } from "@/types";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
 import { useAuth } from "@/components/auth/AuthProvider";
+import {
+  buildDocxBlob,
+  buildPdfBlob,
+  downloadBlob,
+} from "@/lib/download-documents";
 
 function InternshipDetailInner() {
   const params = useParams();
@@ -23,6 +28,7 @@ function InternshipDetailInner() {
   const [genSource, setGenSource] = useState<string | null>(null);
   const [tailoredResume, setTailoredResume] = useState("");
   const [generatingResume, setGeneratingResume] = useState(false);
+  const [busyDownload, setBusyDownload] = useState<string | null>(null);
   const [resumeSource, setResumeSource] = useState<string | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [tone, setTone] = useState<"professional" | "enthusiastic" | "concise">(
@@ -84,6 +90,29 @@ function InternshipDetailInner() {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
+  }
+
+  async function downloadDocument(
+    kind: "cover" | "resume",
+    format: "pdf" | "docx"
+  ) {
+    const text = kind === "cover" ? coverLetter : tailoredResume;
+    if (!text) return;
+    const key = `${kind}-${format}`;
+    setBusyDownload(key);
+    try {
+      const blob =
+        format === "pdf"
+          ? await buildPdfBlob(text)
+          : await buildDocxBlob(text);
+      const base =
+        kind === "cover"
+          ? `cover-letter-${fileSlug()}`
+          : `resume-${fileSlug()}`;
+      downloadBlob(blob, `${base}.${format}`);
+    } finally {
+      setBusyDownload(null);
+    }
   }
 
   async function generateCoverLetter() {
@@ -306,7 +335,7 @@ function InternshipDetailInner() {
                 e.target.value as "professional" | "enthusiastic" | "concise"
               )
             }
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
           >
             <option value="professional">Professional</option>
             <option value="enthusiastic">Enthusiastic</option>
@@ -330,9 +359,9 @@ function InternshipDetailInner() {
               value={coverLetter}
               onChange={(e) => setCoverLetter(e.target.value)}
               rows={14}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-mono text-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <div className="mt-2 flex gap-4">
+            <div className="mt-2 flex flex-wrap gap-4">
               <button
                 onClick={() => navigator.clipboard.writeText(coverLetter)}
                 className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
@@ -345,7 +374,21 @@ function InternshipDetailInner() {
                 }
                 className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
               >
-                Download
+                Download TXT
+              </button>
+              <button
+                onClick={() => downloadDocument("cover", "pdf")}
+                disabled={busyDownload === "cover-pdf"}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-60"
+              >
+                {busyDownload === "cover-pdf" ? "Preparing…" : "Download PDF"}
+              </button>
+              <button
+                onClick={() => downloadDocument("cover", "docx")}
+                disabled={busyDownload === "cover-docx"}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-60"
+              >
+                {busyDownload === "cover-docx" ? "Preparing…" : "Download Word"}
               </button>
             </div>
           </div>
@@ -382,9 +425,9 @@ function InternshipDetailInner() {
               value={tailoredResume}
               onChange={(e) => setTailoredResume(e.target.value)}
               rows={18}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-mono text-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <div className="mt-2 flex gap-4">
+            <div className="mt-2 flex flex-wrap gap-4">
               <button
                 onClick={() => navigator.clipboard.writeText(tailoredResume)}
                 className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
@@ -397,7 +440,21 @@ function InternshipDetailInner() {
                 }
                 className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
               >
-                Download
+                Download TXT
+              </button>
+              <button
+                onClick={() => downloadDocument("resume", "pdf")}
+                disabled={busyDownload === "resume-pdf"}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-60"
+              >
+                {busyDownload === "resume-pdf" ? "Preparing…" : "Download PDF"}
+              </button>
+              <button
+                onClick={() => downloadDocument("resume", "docx")}
+                disabled={busyDownload === "resume-docx"}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-60"
+              >
+                {busyDownload === "resume-docx" ? "Preparing…" : "Download Word"}
               </button>
             </div>
           </div>

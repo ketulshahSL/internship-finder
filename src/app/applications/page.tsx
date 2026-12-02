@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Application, Internship } from "@/types";
 import { fetchJobs } from "@/lib/jobs/client";
 import { mockApplications, mockInternships } from "@/lib/mock-data";
-import { loadApplications, upsertApplication } from "@/lib/storage";
+import { loadApplications, upsertApplication, deleteApplication } from "@/lib/storage";
 import Link from "next/link";
 
 const statusColors: Record<Application["status"], string> = {
@@ -54,10 +54,10 @@ export default function ApplicationsPage() {
     if (app) await upsertApplication(app);
   }
 
-  function removeApplication(id: string) {
+  async function removeApplication(id: string) {
     const updated = applications.filter((a) => a.id !== id);
     setApplications(updated);
-    localStorage.setItem("applications", JSON.stringify(updated));
+    await deleteApplication(id);
   }
 
   return (
@@ -146,7 +146,7 @@ export default function ApplicationsPage() {
                     onChange={(e) => updateNotes(app.id, e.target.value)}
                     rows={2}
                     placeholder="Interview dates, contacts, reminders..."
-                    className="mt-1 w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 

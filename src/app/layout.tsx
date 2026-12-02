@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import RequireAuth from "@/components/auth/RequireAuth";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,14 +34,16 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900">
         <AuthProvider>
-          <Suspense
-            fallback={
-              <div className="h-14 border-b border-zinc-200 bg-white" />
-            }
-          >
-            <Navbar />
-          </Suspense>
-          <main className="flex-1">{children}</main>
+          <RequireAuth>
+            <Suspense
+              fallback={
+                <div className="h-14 border-b border-zinc-200 bg-white" />
+              }
+            >
+              <Navbar />
+            </Suspense>
+            <main className="flex-1">{children}</main>
+          </RequireAuth>
         </AuthProvider>
       </body>
     </html>

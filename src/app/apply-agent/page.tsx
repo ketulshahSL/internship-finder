@@ -203,7 +203,7 @@ function ApplyAgentInner() {
                 value={resumeNotes}
                 onChange={(e) => setResumeNotes(e.target.value)}
                 rows={4}
-                className="mt-2 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+                className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
               />
             </div>
             <div>
@@ -212,7 +212,7 @@ function ApplyAgentInner() {
                 value={coverLetter}
                 onChange={(e) => setCoverLetter(e.target.value)}
                 rows={10}
-                className="mt-2 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono"
+                className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-mono text-zinc-900"
               />
               <button
                 onClick={() => navigator.clipboard.writeText(coverLetter)}

@@ -144,7 +144,11 @@ export async function loadApplications(
     const raw = localStorage.getItem(scopedKey(APPS_KEY_BASE, userId));
     if (raw) return JSON.parse(raw);
   } catch {}
-  return fallback;
+  // A signed-in user with no saved applications sees an empty list,
+  // never demo applications: demo data is for logged-out browsing only.
+  // (The same rule already applied to profiles after the cross-session
+  // leak fix — demo placeholders must never appear in a real account.)
+  return userId ? [] : fallback;
 }
 
 export async function saveApplications(apps: Application[]): Promise<void> {
@@ -161,6 +165,31 @@ export async function saveApplications(apps: Application[]): Promise<void> {
   // For simplicity in Phase 2 we still primarily use localStorage for apps
   // and sync individual upserts when Supabase is present.
   // Full sync can be expanded later.
+}
+
+export async function deleteApplication(id: string): Promise<void> {
+  if (typeof window === "undefined") return;
+
+  const userId = await currentUserId();
+  const existing = await loadApplications([]);
+  const next = existing.filter((a) => a.id !== id);
+  try {
+    localStorage.setItem(
+      scopedKey(APPS_KEY_BASE, userId),
+      JSON.stringify(next)
+    );
+  } catch {}
+
+  if (userId) {
+    const supabase = createClient();
+    if (supabase) {
+      await supabase
+        .from("applications")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", userId);
+    }
+  }
 }
 
 export async function upsertApplication(app: Application): Promise<void> {

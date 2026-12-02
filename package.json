@@ -12,6 +12,8 @@
   "dependencies": {
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
+    "docx": "^9.16.2",
+    "jspdf": "^4.2.1",
     "mammoth": "^1.13.0",
     "next": "16.4.6",
     "openai": "^4.77.0",

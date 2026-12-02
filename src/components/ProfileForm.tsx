@@ -6,9 +6,16 @@ import { StudentProfile } from "@/types";
 interface Props {
   initialProfile: StudentProfile;
   onSave: (profile: StudentProfile) => Promise<string | null>;
+  // Keys of fields the last upload/save could not fill in: the form
+  // highlights them and asks the student to check each one.
+  missingFields: string[];
 }
 
-export default function ProfileForm({ initialProfile, onSave }: Props) {
+export default function ProfileForm({
+  initialProfile,
+  onSave,
+  missingFields,
+}: Props) {
   const [profile, setProfile] = useState<StudentProfile>(initialProfile);
   const [skillsInput, setSkillsInput] = useState(profile.skills.join(", "));
   const [locationsInput, setLocationsInput] = useState(
@@ -19,6 +26,25 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
   );
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [linkedinError, setLinkedinError] = useState<string | null>(null);
+  const [outstanding, setOutstanding] = useState<string[]>(missingFields);
+
+  const clearOutstanding = (key: string) =>
+    setOutstanding((o) => o.filter((k) => k !== key));
+  const flagged = (key: string) => outstanding.includes(key);
+  const fieldClass = (key: string) =>
+    "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" +
+    (flagged(key) ? " ring-2 ring-amber-400 border-amber-400" : "");
+  const reviewHint = (key: string) =>
+    flagged(key) ? (
+      <p className="mt-1 text-xs text-amber-700">
+        We couldn&apos;t find this on your resume — please check it.
+      </p>
+    ) : null;
+
+  useEffect(() => {
+    setOutstanding(missingFields);
+  }, [missingFields]);
 
   // Keep the form in sync when the parent profile changes, e.g. after a
   // resume upload extracts new skills/bio/contact details. Without this,
@@ -32,6 +58,17 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // LinkedIn is required: a malformed URL blocks the save so the
+    // student fixes it now; an empty one is flagged for review above
+    // instead of trapping a student who has no profile yet.
+    const linkedin = profile.linkedinUrl?.trim() ?? "";
+    if (linkedin && !/linkedin\.com/i.test(linkedin)) {
+      setLinkedinError(
+        "Enter your full LinkedIn URL, like linkedin.com/in/yourname."
+      );
+      return;
+    }
+    setLinkedinError(null);
     const updated: StudentProfile = {
       ...profile,
       skills: skillsInput
@@ -68,10 +105,14 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           <input
             type="text"
             value={profile.name}
-            onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onChange={(e) => {
+              setProfile({ ...profile, name: e.target.value });
+              clearOutstanding("name");
+            }}
+            className={fieldClass("name")}
             required
           />
+          {reviewHint("name")}
         </div>
         <div>
           <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -80,10 +121,14 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           <input
             type="email"
             value={profile.email}
-            onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onChange={(e) => {
+              setProfile({ ...profile, email: e.target.value });
+              clearOutstanding("email");
+            }}
+            className={fieldClass("email")}
             required
           />
+          {reviewHint("email")}
         </div>
         <div>
           <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -92,11 +137,13 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           <input
             type="text"
             value={profile.university}
-            onChange={(e) =>
-              setProfile({ ...profile, university: e.target.value })
-            }
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onChange={(e) => {
+              setProfile({ ...profile, university: e.target.value });
+              clearOutstanding("university");
+            }}
+            className={fieldClass("university")}
           />
+          {reviewHint("university")}
         </div>
         <div>
           <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -105,9 +152,13 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           <input
             type="text"
             value={profile.major}
-            onChange={(e) => setProfile({ ...profile, major: e.target.value })}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onChange={(e) => {
+              setProfile({ ...profile, major: e.target.value });
+              clearOutstanding("major");
+            }}
+            className={fieldClass("major")}
           />
+          {reviewHint("major")}
         </div>
         <div>
           <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -116,16 +167,18 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
           <input
             type="number"
             value={profile.graduationYear ?? ""}
-            onChange={(e) =>
+            onChange={(e) => {
               setProfile({
                 ...profile,
                 graduationYear: e.target.value
                   ? parseInt(e.target.value)
                   : undefined,
-              })
-            }
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              });
+              clearOutstanding("graduationYear");
+            }}
+            className={fieldClass("graduationYear")}
           />
+          {reviewHint("graduationYear")}
         </div>
         <div>
           <label className="block text-sm font-medium text-zinc-700 mb-1">
@@ -150,15 +203,45 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
 
       <div>
         <label className="block text-sm font-medium text-zinc-700 mb-1">
+          LinkedIn Profile{" "}
+          <span className="text-zinc-500 font-normal">(required)</span>
+        </label>
+        <input
+          type="text"
+          value={profile.linkedinUrl ?? ""}
+          onChange={(e) => {
+            setProfile({ ...profile, linkedinUrl: e.target.value });
+            clearOutstanding("linkedinUrl");
+            setLinkedinError(null);
+          }}
+          placeholder="https://www.linkedin.com/in/yourname"
+          className={fieldClass("linkedinUrl")}
+        />
+        {reviewHint("linkedinUrl")}
+        {linkedinError && (
+          <p className="mt-1 text-xs text-red-600">{linkedinError}</p>
+        )}
+        <p className="mt-1 text-xs text-zinc-500">
+          Don&apos;t have a LinkedIn profile yet? Create one — it&apos;s free
+          — then paste the URL here.
+        </p>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-zinc-700 mb-1">
           Skills (comma-separated)
         </label>
         <input
           type="text"
           value={skillsInput}
-          onChange={(e) => setSkillsInput(e.target.value)}
+          onChange={(e) => {
+            setSkillsInput(e.target.value);
+            clearOutstanding("skills");
+          }}
           placeholder="Python, React, SQL, Machine Learning..."
-          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className={fieldClass("skills")}
         />
+        {reviewHint("skills")}
       </div>
 
       <div>
@@ -168,10 +251,14 @@ export default function ProfileForm({ initialProfile, onSave }: Props) {
         <input
           type="text"
           value={locationsInput}
-          onChange={(e) => setLocationsInput(e.target.value)}
+          onChange={(e) => {
+            setLocationsInput(e.target.value);
+            clearOutstanding("preferredLocations");
+          }}
           placeholder="San Francisco, Remote, New York..."
-          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className={fieldClass("preferredLocations")}
         />
+        {reviewHint("preferredLocations")}
       </div>
 
       <div>

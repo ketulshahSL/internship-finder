@@ -1,5 +1,114 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpenAIClient, getModel, isLLMConfigured } from "@/lib/openai";
+import {
+  KNOWN_MAJORS,
+  RESUME_SKILLS,
+  matchKnownSkills,
+} from "@/lib/skills";
+
+// Header lines pack name + city + contact details onto one line after
+// whitespace normalization ("Ronit Shah Plano, TX ronit@..."), so a
+// naive "first 2-3 Title Case words" match swallows the city into the
+// name. Trim trailing words the location pattern or the email address
+// expose as not part of the name.
+function extractCandidateName(text: string, email: string): string {
+  const stop = new Set([
+    "software", "senior", "junior", "full", "front", "back", "data",
+    "product", "project", "curriculum", "resume", "profile", "summary",
+    "contact", "education", "experience", "skills", "objective", "student",
+  ]);
+  const titleCase = text.match(/^([A-Z][a-z]+(?:\s[A-Z][a-z'.-]+){1,2})/);
+  const allCaps = text.match(
+    /^([A-Z][A-Z'.-]{1,}(?:\s[A-Z][A-Z'.-]{1,}){1,2})/
+  );
+  const m = titleCase || allCaps;
+  if (!m || stop.has(m[1].split(" ")[0].toLowerCase())) return "";
+  let name =
+    allCaps && !titleCase
+      ? m[1].toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+      : m[1];
+  const rest = text.slice(m[0].length);
+  // A trailing city word: the text right after the name starts with a
+  // comma + state code, or a bare state code ("... Shah Plano, TX").
+  const words = name.split(" ");
+  if (words.length > 2 && /(^\s*,\s*[A-Z]{2}\b)|(^\s+[A-Z]{2}\b)/.test(rest)) {
+    words.pop();
+    name = words.join(" ");
+  }
+  // Email cross-check: keep the leading run of name words that appear
+  // in the email local part ("ronitkshah06" supports Ronit + Shah,
+  // not Plano). Only applied when it supports the first word and at
+  // least two words — otherwise the email may not contain the name.
+  const local =
+    email.split("@")[0]?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
+  if (local.length >= 4) {
+    const supported = (w: string) =>
+      w.length >= 2 ? local.includes(w.toLowerCase()) : true;
+    const parts = name.split(" ");
+    if (parts.length >= 2 && supported(parts[0])) {
+      const kept: string[] = [];
+      for (const w of parts) {
+        if (supported(w)) kept.push(w);
+        else break;
+      }
+      if (kept.length >= 2) name = kept.join(" ");
+    }
+  }
+  return name;
+}
+
+// School names span several words ("The University of Texas at
+// Dallas"), which a single regex keeps truncating to "The
+// University". Expand a token window around University/College
+// instead, stopping at degree words, months, and separators.
+function extractUniversity(text: string): string {
+  const tokens = text.split(/\s+/);
+  const connectors = new Set(["of", "at", "the", "a", "&", "and", "for"]);
+  const stopRight = new Set([
+    "bachelor", "bachelors", "master", "masters", "doctorate", "associate",
+    "degree", "diploma", "major", "minor", "gpa", "graduated", "graduation",
+    "expected", "relevant", "coursework", "education", "experience",
+    "skills", "certification", "jan", "feb", "mar", "apr", "may", "jun",
+    "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+  ]);
+  const clean = (t: string) => t.replace(/[,;:.]+$/, "");
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = clean(tokens[i]);
+    if (!/^(University|College|Institute|School)$/.test(tok)) continue;
+    let start = i;
+    while (start > 0 && start > i - 2) {
+      const prev = clean(tokens[start - 1]);
+      if (/^[A-Z][a-z]+$/.test(prev) || /^[A-Z]&[A-Z]$/.test(prev)) start--;
+      else break;
+    }
+    let end = i;
+    while (end + 1 < tokens.length && end - i < 6) {
+      const raw = tokens[end + 1];
+      if (/[@|•·]/.test(raw)) break;
+      const next = clean(raw);
+      const low = next.toLowerCase();
+      if (stopRight.has(low)) break;
+      if (
+        connectors.has(low) ||
+        /^[A-Z][a-z]+$/.test(next) ||
+        (/^[A-Z]+$/.test(next) && next.length <= 4)
+      ) {
+        end++;
+      } else break;
+    }
+    const words = tokens.slice(start, end + 1).map(clean);
+    while (
+      words.length > 1 &&
+      connectors.has(words[words.length - 1].toLowerCase())
+    )
+      words.pop();
+    if (words.length < 2) continue;
+    const joined = words.join(" ");
+    if (/high school|middle school/i.test(joined)) continue;
+    return joined;
+  }
+  return "";
+}
 
 /**
  * Accepts multipart form-data with a "file" field (PDF, TXT, or DOCX text).
@@ -40,18 +149,33 @@ export async function POST(req: NextRequest) {
           { status: 422 }
         );
       }
-    } else if (name.endsWith(".doc") || name.endsWith(".docx")) {
-      // Lightweight fallback: treat as binary-ish; recommend TXT/PDF for MVP
-      text = await file.text();
-      if (text.includes("PK") || text.length < 50) {
+    } else if (name.endsWith(".docx")) {
+      // Real Word parsing via mammoth (raw text from the OOXML zip).
+      try {
+        const { extractRawText } = await import("mammoth");
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const { value } = await extractRawText({ buffer });
+        text = value || "";
+      } catch (e) {
+        console.error("DOCX parse failed:", e);
         return NextResponse.json(
           {
             error:
-              "DOCX binary parsing is limited in Phase 2. Please export as PDF or TXT for best results.",
+              "Could not read this Word file. Try exporting it as PDF or TXT.",
           },
           { status: 422 }
         );
       }
+    } else if (name.endsWith(".doc")) {
+      // Legacy binary .doc (OLE) has no lightweight parser; ask for a
+      // modern export instead of silently returning garbage.
+      return NextResponse.json(
+        {
+          error:
+            "Older .doc files can't be read. Please save the resume as .docx, PDF, or TXT and upload again.",
+        },
+        { status: 422 }
+      );
     } else {
       return NextResponse.json(
         { error: "Unsupported file type. Use PDF, TXT, or DOCX." },
@@ -74,6 +198,7 @@ export async function POST(req: NextRequest) {
     let experienceHighlights: string[] = [];
     let candidateName = "";
     let email = "";
+    let linkedinUrl = "";
     let university = "";
     let major = "";
     let graduationYear: number | undefined;
@@ -134,108 +259,16 @@ Only use information present in the resume.`,
 
     // Heuristic skill extraction if LLM not available
     if (skills.length === 0) {
-      const common = [
-        "Python",
-        "JavaScript",
-        "TypeScript",
-        "React",
-        "Node.js",
-        "SQL",
-        "Java",
-        "C++",
-        "C#",
-        ".NET",
-        "Go",
-        "Rust",
-        "Machine Learning",
-        "PyTorch",
-        "TensorFlow",
-        "Git",
-        "AWS",
-        "Azure",
-        "GCP",
-        "Vertex AI",
-        "Docker",
-        "Kubernetes",
-        "Terraform",
-        "Jenkins",
-        "Linux",
-        "CI/CD",
-        "DevOps",
-        "Selenium",
-        "Playwright",
-        "JMeter",
-        "SonarQube",
-        "ServiceNow",
-        "PowerShell",
-        "HTML",
-        "CSS",
-        "Angular",
-        "Vue",
-        "Django",
-        "Flask",
-        "MongoDB",
-        "PostgreSQL",
-        "MySQL",
-        "Redis",
-        "GraphQL",
-        "REST",
-        "Agile",
-        "Scrum",
-        "Jira",
-        "MATLAB",
-        "Power BI",
-        "Tableau",
-        "Swift",
-        "Kotlin",
-        "Flutter",
-        "PHP",
-        "Ruby",
-        "Data Analysis",
-        "Excel",
-        "Figma",
-        "Next.js",
-        "GitHub",
-        "GitHub Actions",
-        "Copilot",
-        "Cursor",
-        "Azure DevOps",
-        "DevSecOps",
-        "SRE",
-        "MCP",
-        "Gearset",
-        "Octopus Deploy",
-        "SQL Server",
-        "Databricks",
-        "Snowflake",
-        "Teradata",
-        "Bitbucket",
-        "Artifactory",
-        "Kafka",
-        "Elasticsearch",
-        "Helm",
-        "Ansible",
-        "Cypress",
-        "Postman",
-        "Splunk",
-        "Datadog",
-        "New Relic",
-        "PagerDuty",
-        "Grafana",
-        "Prometheus",
-        "Jira",
-        "Confluence",
-        "Workday",
-        "Salesforce",
-      ];
-      const found = common.filter((s) => {
-        const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(text);
-      });
+      const found = matchKnownSkills(text, RESUME_SKILLS);
+      const knownSkillSet = new Set(
+        RESUME_SKILLS.map((s) => s.toLowerCase())
+      );
       // Also parse the resume's own Skills section, so tools that are
-      // not in the list above still get picked up.
+      // not in the list above still get picked up. Items that match a
+      // known skill are kept even when they contain a filtered word
+      // ("Project Management", "Risk Management").
       const section = text.match(
-        /(?:skills?\s*[:\-\u2013\u2014]|(?:technical competencies|technologies|expertise)\b[^:]{0,60}[:\-\u2013\u2014])\s*(.{20,600}?)(?=\s(?:experience|education|projects?|work history|certifications|awards|summary|objective|contact|earlier career)\b|$)/i
+        /(?:skills?\s*[:\-\u2013\u2014]|(?:(?:technical|core)\s+competencies|competencies|technologies|expertise)\b[^:]{0,60}[:\-\u2013\u2014])\s*(.{20,600}?)(?=\s(?:experience|education|projects?|work history|certifications|awards|summary|objective|contact|earlier career)\b|$)/i
       );
       const sectionSkills: string[] = [];
       if (section) {
@@ -245,6 +278,10 @@ Only use information present in the resume.`,
           if (t.split(/\s+/).length > 4) continue;
           if (/[.!?]$/.test(t)) continue;
           if (t.includes("&") || t.includes("(") || t.includes(")")) continue;
+          if (knownSkillSet.has(t.toLowerCase())) {
+            sectionSkills.push(t);
+            continue;
+          }
           if (/\b(years?|experience|proficient|knowledge|ability|familiar|strong|working|excellent|built|developed|managed|led|strategy|governance|leadership|management|planning|transformation|delivery|oversight)\b/i.test(t)) continue;
           if (/^\d+$/.test(t)) continue;
           sectionSkills.push(t);
@@ -268,6 +305,15 @@ Only use information present in the resume.`,
       const m = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
       if (m) email = m[0];
     }
+    if (!linkedinUrl) {
+      const m = text.match(
+        /(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9\-_./%]+/i
+      );
+      if (m) linkedinUrl = m[0].replace(/[.,;:)]+$/, "").replace(/\/$/, "");
+    }
+    if (!university) {
+      university = extractUniversity(text);
+    }
     if (!university) {
       const m = text.match(
         /(?:[A-Z][a-z]+(?:\s[A-Z][a-z]+){0,3}\s(?:University|College)|(?:University|College)\s+of\s+[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/
@@ -275,20 +321,7 @@ Only use information present in the resume.`,
       if (m) university = m[0].trim();
     }
     if (!major) {
-      const majors = [
-        "Computer Science",
-        "Electrical Engineering",
-        "Mechanical Engineering",
-        "Data Science",
-        "Information Technology",
-        "Computer Engineering",
-        "Electronics Engineering",
-        "Mathematics",
-        "Physics",
-        "Business Administration",
-        "Economics",
-      ];
-      const found = majors.find((mj) =>
+      const found = KNOWN_MAJORS.find((mj) =>
         new RegExp(`(?<!\\w)${mj}(?!\\w)`, "i").test(text)
       );
       if (found) major = found;
@@ -331,23 +364,7 @@ Only use information present in the resume.`,
       if (m) gpa = parseFloat(m[1]);
     }
     if (!candidateName) {
-      // Resumes usually start with the name, often in ALL CAPS.
-      // Skip text that is clearly a title or section heading instead.
-      const stop = new Set([
-        "software", "senior", "junior", "full", "front", "back", "data",
-        "product", "project", "curriculum", "resume", "profile", "summary",
-        "contact", "education", "experience", "skills", "objective",
-      ]);
-      const titleCase = text.match(/^([A-Z][a-z]+(?:\s[A-Z][a-z'.-]+){1,2})/);
-      const allCaps = text.match(
-        /^([A-Z][A-Z'.-]{1,}(?:\s[A-Z][A-Z'.-]{1,}){1,2})/
-      );
-      const m = titleCase || allCaps;
-      if (m && !stop.has(m[1].split(" ")[0].toLowerCase())) {
-        candidateName = allCaps && !titleCase
-          ? m[1].toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
-          : m[1];
-      }
+      candidateName = extractCandidateName(text, email);
     }
 
     // Location from the contact header ("Plano, TX") — only the first
@@ -356,22 +373,31 @@ Only use information present in the resume.`,
     {
       const m = text
         .slice(0, 300)
-        .match(/([A-Z][a-z]+(?:\s[A-Z][a-z]+)?,\s[A-Z]{2})\b/);
+        .match(/([A-Z][a-z]+(?:\s[A-Z][a-z]+){0,2},\s[A-Z]{2})\b/);
       if (m) {
         location = m[1];
-        // A corporate word can glue onto the city
-        // ("Technology Plano, TX") — drop it.
+        // A surname or corporate word can glue onto the city
+        // ("Shah Plano, TX", "Technology Plano, TX") — drop leading
+        // words that are part of the candidate's name or corporate.
         const corp = new Set([
           "technology", "engineering", "solutions", "systems",
           "services", "consulting", "global", "digital", "enterprise",
           "technical", "leadership", "software", "group", "labs",
           "industries", "partners", "company",
         ]);
+        const nameWords = new Set(
+          candidateName.toLowerCase().split(/\s+/).filter(Boolean)
+        );
         const comma = location.indexOf(",");
         const words = location.slice(0, comma).split(" ");
-        if (words.length === 2 && corp.has(words[0].toLowerCase())) {
-          location = `${words[1]}${location.slice(comma)}`;
+        while (
+          words.length > 1 &&
+          (corp.has(words[0].toLowerCase()) ||
+            nameWords.has(words[0].toLowerCase()))
+        ) {
+          words.shift();
         }
+        location = `${words.join(" ")}${location.slice(comma)}`;
       }
     }
 
@@ -401,6 +427,7 @@ Only use information present in the resume.`,
       source: isLLMConfigured() ? "llm+parse" : "heuristic",
       name: candidateName || undefined,
       email: email || undefined,
+      linkedinUrl: linkedinUrl || undefined,
       university: university || undefined,
       major: major || undefined,
       graduationYear,

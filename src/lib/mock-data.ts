@@ -4,6 +4,7 @@ export const mockStudent: StudentProfile = {
   id: "student-1",
   name: "Alex Rivera",
   email: "alex.rivera@university.edu",
+  linkedinUrl: "",
   university: "State University",
   major: "Computer Science",
   graduationYear: 2027,

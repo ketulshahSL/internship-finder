@@ -6,6 +6,7 @@ import type { StudentProfile } from "@/types";
 export type ParsedResumeData = {
   name?: string;
   email?: string;
+  linkedinUrl?: string;
   university?: string;
   major?: string;
   graduationYear?: number;
@@ -71,6 +72,7 @@ export function mergeResumeIntoProfile(
       resumeText: data.text,
       name: data.name ?? "",
       email: data.email ?? "",
+      linkedinUrl: data.linkedinUrl ?? "",
       university: data.university ?? "",
       major: data.major ?? "",
       graduationYear: data.graduationYear,
@@ -99,6 +101,7 @@ export function mergeResumeIntoProfile(
         : data.summary || current.bio,
     name: pick("name", data.name, current.name),
     email: pick("email", data.email, current.email),
+    linkedinUrl: pick("linkedinUrl", data.linkedinUrl, current.linkedinUrl),
     university: pick("university", data.university, current.university),
     major: pick("major", data.major, current.major),
     graduationYear: pick(

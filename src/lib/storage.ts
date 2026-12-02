@@ -75,7 +75,7 @@ export async function saveProfile(
   if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const { error } = await supabase.from("profiles").upsert({
+      const base = {
         user_id: userId,
         name: profile.name,
         email: profile.email,
@@ -91,7 +91,16 @@ export async function saveProfile(
         resume_text: profile.resumeText ?? null,
         resume_file_name: profile.resumeFileName ?? null,
         updated_at: new Date().toISOString(),
-      });
+      };
+      // linkedin_url may not exist yet on databases set up before the
+      // column was added: retry without it rather than failing the
+      // whole save. The ALTER TABLE in schema.sql adds it permanently.
+      let { error } = await supabase
+        .from("profiles")
+        .upsert({ ...base, linkedin_url: profile.linkedinUrl || null });
+      if (error && error.message.includes("linkedin_url")) {
+        ({ error } = await supabase.from("profiles").upsert(base));
+      }
       if (error) return error.message;
     }
   }
@@ -191,6 +200,7 @@ function mapDbProfile(row: Record<string, unknown>, fallback: StudentProfile): S
     bio: (row.bio as string | null) ?? undefined,
     resumeText: (row.resume_text as string | null) ?? undefined,
     resumeFileName: (row.resume_file_name as string | null) ?? undefined,
+    linkedinUrl: (row.linkedin_url as string | null) || "",
   };
 }
 

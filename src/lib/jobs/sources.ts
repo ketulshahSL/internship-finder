@@ -1,4 +1,5 @@
 import { EmploymentKind, Internship } from "@/types";
+import { JOB_SKILLS, matchKnownSkills } from "@/lib/skills";
 
 function stripHtml(html: string): string {
   return html
@@ -13,33 +14,9 @@ function stripHtml(html: string): string {
 }
 
 function extractSkills(text: string): string[] {
-  const common = [
-    "Python",
-    "JavaScript",
-    "TypeScript",
-    "React",
-    "Node.js",
-    "SQL",
-    "Java",
-    "C++",
-    "Go",
-    "Rust",
-    "Machine Learning",
-    "PyTorch",
-    "TensorFlow",
-    "Git",
-    "AWS",
-    "Docker",
-    "Kubernetes",
-    "Next.js",
-    "Data Analysis",
-    "Figma",
-  ];
-  const lower = text.toLowerCase();
-  return common.filter((s) => {
-    const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(lower);
-  });
+  // Tool/technical tags only (no generic soft skills): match scores
+  // are skill-overlap ratios, so ubiquitous terms would flatten them.
+  return matchKnownSkills(text, JOB_SKILLS);
 }
 
 export function classifyEmployment(

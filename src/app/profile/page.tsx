@@ -8,12 +8,40 @@ import { loadProfile, saveProfile } from "@/lib/storage";
 import { mergeResumeIntoProfile } from "@/lib/profile-merge";
 import { useAuth } from "@/components/auth/AuthProvider";
 
+// Resumes are all laid out differently, so extraction misses things.
+// After an upload (or a save), the fields below that are still empty
+// are called out by key so the student can fill them in by hand.
+const FIELD_LABELS: Record<string, string> = {
+  name: "Full name",
+  email: "Email",
+  linkedinUrl: "LinkedIn profile",
+  university: "University",
+  major: "Major",
+  graduationYear: "Graduation year",
+  skills: "Skills",
+  preferredLocations: "Preferred location",
+};
+
+function missingFieldsOf(p: StudentProfile): string[] {
+  const missing: string[] = [];
+  if (!p.name.trim()) missing.push("name");
+  if (!p.email.trim()) missing.push("email");
+  if (!p.linkedinUrl?.trim()) missing.push("linkedinUrl");
+  if (!p.university.trim()) missing.push("university");
+  if (!p.major.trim()) missing.push("major");
+  if (p.graduationYear === undefined) missing.push("graduationYear");
+  if (p.skills.length === 0) missing.push("skills");
+  if (p.preferredLocations.length === 0) missing.push("preferredLocations");
+  return missing;
+}
+
 export default function ProfilePage() {
   const { user } = useAuth();
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [resumeName, setResumeName] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
   const [parseMessage, setParseMessage] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
 
   // Reload whenever the signed-in user changes (sign in / sign out),
   // so a logged-out visitor never keeps seeing the previous account's
@@ -27,6 +55,7 @@ export default function ProfilePage() {
 
   async function handleSave(updated: StudentProfile): Promise<string | null> {
     setProfile(updated);
+    setMissing(missingFieldsOf(updated));
     return saveProfile(updated);
   }
 
@@ -68,6 +97,7 @@ export default function ProfilePage() {
 
       setProfile(updated);
       setResumeName(updated.resumeFileName || file.name);
+      setMissing(missingFieldsOf(updated));
       const saveError = await saveProfile(updated);
       setParseMessage(
         (data.source === "llm+parse"
@@ -113,8 +143,16 @@ export default function ProfilePage() {
         {parseMessage && (
           <p className="mt-2 text-sm text-indigo-700">{parseMessage}</p>
         )}
+        {missing.length > 0 && (
+          <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            Please review your profile below — we couldn&apos;t find{" "}
+            {missing.map((k) => FIELD_LABELS[k]).join(", ")}. Resumes are
+            all laid out differently, so check each highlighted field and
+            fill in what&apos;s missing, then save.
+          </div>
+        )}
         <p className="mt-2 text-xs text-zinc-500">
-          PDF or TXT recommended. We extract text and skills (AI when
+          PDF, Word, or TXT. We extract text and skills (AI when
           OPENAI_API_KEY is set). Skills are merged into your profile.
         </p>
         {profile.resumeText && (
@@ -132,7 +170,11 @@ export default function ProfilePage() {
 
       <div className="rounded-xl border border-zinc-200 bg-white p-6">
         <h2 className="font-semibold text-zinc-900 mb-5">Profile Details</h2>
-        <ProfileForm initialProfile={profile} onSave={handleSave} />
+        <ProfileForm
+          initialProfile={profile}
+          onSave={handleSave}
+          missingFields={missing}
+        />
       </div>
     </div>
   );

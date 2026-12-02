@@ -114,29 +114,49 @@ function calculateMatch(
   // --- 4. Major alignment (max 12) ---
   const titleLower = normalize(internship.title);
   const descLower = normalize(internship.description);
-  const csRelated =
-    majorLower.includes("computer") ||
-    majorLower.includes("software") ||
-    majorLower.includes("data") ||
-    majorLower.includes("information") ||
-    majorLower.includes("ai") ||
-    majorLower.includes("machine learning");
-
-  if (csRelated) {
-    if (
-      titleLower.includes("software") ||
-      titleLower.includes("engineer") ||
-      titleLower.includes("developer") ||
-      titleLower.includes("data") ||
-      titleLower.includes("machine learning") ||
-      titleLower.includes("ai ") ||
-      titleLower.includes("research")
-    ) {
+  // Was CS-only, so finance, nursing, design, and other majors could
+  // never earn alignment points. Same +12/+6 shape, keyed off the
+  // student's own major family.
+  const majorAlignments: { major: string[]; title: string[] }[] = [
+    {
+      major: ["computer", "software", "data", "information", "ai", "machine learning", "cyber"],
+      title: ["software", "engineer", "developer", "data", "machine learning", "ai ", "research", "security", "cloud", "devops"],
+    },
+    {
+      major: ["financ", "econom", "account", "business"],
+      title: ["financ", "analyst", "accounting", "bank", "business", "consult", "audit", "treasury"],
+    },
+    {
+      major: ["marketing", "communication", "public relations", "advertis"],
+      title: ["marketing", "communication", "social media", "content", "brand", "advertis"],
+    },
+    {
+      major: ["nurs", "health", "biolog", "pre-med", "medicine", "clinical", "pharm"],
+      title: ["nurs", "health", "clinical", "medical", "patient", "lab", "pharm"],
+    },
+    {
+      major: ["mechanic", "electrical", "civil", "chemical", "aerospace", "industrial", "biomedical", "engineering"],
+      title: ["engineer", "mechanical", "electrical", "civil", "manufacturing", "design", "quality"],
+    },
+    {
+      major: ["psycholog", "sociolog", "human resources", "hr"],
+      title: ["human resources", "recruit", "psych", "counsel", "people", "talent"],
+    },
+    {
+      major: ["design", "graphic", "art", "film", "media"],
+      title: ["design", "graphic", "ux", "ui", "creative", "video", "motion"],
+    },
+  ];
+  const alignment = majorAlignments.find((a) =>
+    a.major.some((k) => majorLower.includes(k))
+  );
+  if (alignment) {
+    if (alignment.title.some((k) => titleLower.includes(k))) {
       score += 12;
       reasons.push("Strongly aligned with your major");
     } else if (
-      descLower.includes("computer science") ||
-      descLower.includes("engineering")
+      alignment.major.some((k) => descLower.includes(k)) ||
+      alignment.title.some((k) => descLower.includes(k))
     ) {
       score += 6;
     }
@@ -158,6 +178,11 @@ function calculateMatch(
     "api",
     "statistics",
     "typescript",
+    "excel",
+    "tableau",
+    "power bi",
+    "financial modeling",
+    "accounting",
   ];
   for (const kw of reqKeywords) {
     if (reqText.includes(kw) && profileCorpus.includes(kw)) reqHits++;

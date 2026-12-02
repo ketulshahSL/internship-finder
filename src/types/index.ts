@@ -2,6 +2,7 @@ export interface StudentProfile {
   id: string;
   name: string;
   email: string;
+  linkedinUrl?: string;
   university: string;
   major: string;
   graduationYear?: number;

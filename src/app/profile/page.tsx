@@ -8,6 +8,12 @@ import LinkedinSuggestions from "@/components/LinkedinSuggestions";
 import JobBoardSuggestions from "@/components/JobBoardSuggestions";
 import { loadProfile, saveProfile } from "@/lib/storage";
 import { mergeResumeIntoProfile } from "@/lib/profile-merge";
+import type { ParsedResumeData } from "@/lib/profile-merge";
+import {
+  detectForeignResume,
+  isOwnResumeEmail,
+  type ForeignResumeCheck,
+} from "@/lib/resume-guard";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 // Resumes are all laid out differently, so extraction misses things.
@@ -45,6 +51,14 @@ export default function ProfilePage() {
   const [parseMessage, setParseMessage] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // A resume held back because it names someone else: nothing is
+  // saved until the user explicitly confirms or discards it.
+  const [pendingResume, setPendingResume] = useState<
+    (ParsedResumeData & { fileName: string }) | null
+  >(null);
+  const [foreignCheck, setForeignCheck] = useState<ForeignResumeCheck | null>(
+    null
+  );
 
   // After signing up, new accounts land here to set the preferences
   // that personalize the feed: locations + companies to watch.
@@ -62,6 +76,9 @@ export default function ProfilePage() {
       setProfile(p);
       setResumeName(p.resumeFileName ?? null);
     });
+    // A resume held for confirmation belongs to the previous account.
+    setPendingResume(null);
+    setForeignCheck(null);
   }, [user]);
 
   async function handleSave(updated: StudentProfile): Promise<string | null> {
@@ -73,6 +90,11 @@ export default function ProfilePage() {
   async function handleResumeUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Let the same file be picked again after a discard.
+    e.target.value = "";
+    setPendingResume(null);
+    setForeignCheck(null);
 
     setParsing(true);
     setParseMessage(null);
@@ -100,11 +122,34 @@ export default function ProfilePage() {
         return;
       }
 
-      const updated = mergeResumeIntoProfile(
+      const parsed = { ...data, fileName: data.fileName || file.name };
+
+      // Security: a resume that names someone else must never
+      // overwrite the signed-in user's stored profile. Hold it for an
+      // explicit confirmation instead of saving anything.
+      const check = detectForeignResume(
+        parsed,
         profile,
-        { ...data, fileName: data.fileName || file.name },
+        user?.email ?? null,
         mockStudent
       );
+      if (user && check.foreign) {
+        setPendingResume(parsed);
+        setForeignCheck(check);
+        return;
+      }
+
+      const merged = mergeResumeIntoProfile(profile, parsed, mockStudent, {
+        // Logged out there is no account row at stake (guest preview
+        // only). Signed in, replace mode only when the resume's email
+        // proves it is the owner's own (corrupted-row recovery).
+        allowReplaceForDifferentName: !user
+          ? true
+          : isOwnResumeEmail(parsed, user.email),
+      });
+      // A resume upload never changes the account email: the stored
+      // row keeps the authenticated user's email.
+      const updated = user?.email ? { ...merged, email: user.email } : merged;
 
       setProfile(updated);
       setResumeName(updated.resumeFileName || file.name);
@@ -123,6 +168,38 @@ export default function ProfilePage() {
     } finally {
       setParsing(false);
     }
+  }
+
+  async function handleConfirmForeignResume() {
+    if (!pendingResume) return;
+    const merged = mergeResumeIntoProfile(
+      profile,
+      pendingResume,
+      mockStudent,
+      { allowReplaceForDifferentName: true }
+    );
+    // Explicit confirmation applies the resume's fields, but the
+    // other person's email never enters this account's row.
+    const updated = user?.email ? { ...merged, email: user.email } : merged;
+    setPendingResume(null);
+    setForeignCheck(null);
+    setProfile(updated);
+    setResumeName(updated.resumeFileName || pendingResume.fileName);
+    setMissing(missingFieldsOf(updated));
+    const saveError = await saveProfile(updated);
+    setParseMessage(
+      saveError
+        ? `Profile could not be saved to the database: ${saveError}`
+        : "Profile updated from the resume you confirmed. Your account email was kept."
+    );
+  }
+
+  function handleDiscardForeignResume() {
+    setPendingResume(null);
+    setForeignCheck(null);
+    setParseMessage(
+      "Discarded — nothing was saved. Your profile is unchanged."
+    );
   }
 
   return (
@@ -170,6 +247,33 @@ export default function ProfilePage() {
         </div>
         {parseMessage && (
           <p className="mt-2 text-sm text-indigo-700">{parseMessage}</p>
+        )}
+        {pendingResume && foreignCheck && (
+          <div className="mt-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+            <p className="font-semibold">This resume belongs to someone else.</p>
+            <p className="mt-1">
+              It names {pendingResume.name || "a different person"}
+              {pendingResume.email
+                ? ` (${pendingResume.email})`
+                : " (no email on the resume)"}
+              , which doesn&apos;t match your account ({user?.email}).
+              Nothing was saved — your profile is unchanged.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={handleConfirmForeignResume}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+              >
+                Use it anyway — update my profile
+              </button>
+              <button
+                onClick={handleDiscardForeignResume}
+                className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
         )}
         {missing.length > 0 && (
           <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

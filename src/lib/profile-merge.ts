@@ -29,18 +29,25 @@ function normName(s: string | undefined): string {
  * the student already entered — only fill a field that is blank or
  * still holds the demo placeholder, and union skills.
  *
- * Replace mode: the resume belongs to a different person than the
- * profile on screen (different name), or the profile on screen is
- * still the untouched demo placeholder. The old person's values must
- * not survive: every field comes from the parse, defaulting to blank
- * when the parse did not supply it. This is what makes uploading a
- * different resume after logging out (or on a shared browser) show
- * the new person's data instead of the previous owner's.
+ * Replace mode: the profile on screen is still the untouched demo
+ * placeholder (or blank), or the caller verified the resume belongs
+ * to the signed-in user (parsed email matches the account email —
+ * the recovery case where a corrupted row must be restored from the
+ * owner's own resume). Replace mode must NEVER fire for a foreign
+ * resume: a different person's resume must not wipe a real stored
+ * profile, so callers pass allowReplaceForDifferentName only after
+ * the identity check in src/lib/resume-guard.ts clears it. The
+ * default is blocked.
  */
+export type MergeResumeOptions = {
+  allowReplaceForDifferentName?: boolean;
+};
+
 export function mergeResumeIntoProfile(
   current: StudentProfile,
   data: ParsedResumeData,
-  demo: StudentProfile
+  demo: StudentProfile,
+  options?: MergeResumeOptions
 ): StudentProfile {
   const currentName = normName(current.name);
   const parsedName = normName(data.name);
@@ -50,7 +57,9 @@ export function mergeResumeIntoProfile(
     currentName === "" || currentName === demoName;
   const isNewPerson =
     parsedName !== "" && currentName !== "" && parsedName !== currentName;
-  const replaceMode = isFreshProfile || isNewPerson;
+  const replaceMode =
+    isFreshProfile ||
+    (isNewPerson && options?.allowReplaceForDifferentName === true);
 
   const pick = <T,>(
     field: keyof StudentProfile,

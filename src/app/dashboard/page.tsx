@@ -6,6 +6,7 @@ import { mockStudent, mockApplications } from "@/lib/mock-data";
 import { fetchJobs } from "@/lib/jobs/client";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
 import { rankInternships } from "@/lib/matching";
+import { groupJobsByLocationBucket } from "@/lib/location-filter";
 import {
   RankedInternship,
   Application,
@@ -38,7 +39,13 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const rankedList = rankInternships(jobs, profile);
-    setRanked(rankedList.slice(0, 4)); // top 4 for dashboard
+    // Same near → remote → other states → worldwide order as Find,
+    // so the closest roles surface first here too.
+    const ordered = groupJobsByLocationBucket(
+      rankedList,
+      profile.preferredLocations
+    ).flatMap((g) => g.jobs);
+    setRanked(ordered.slice(0, 4)); // top 4 for dashboard
   }, [jobs, profile]);
 
   const savedIds = new Set(applications.map((a) => a.internshipId));

@@ -6,6 +6,10 @@ import { rankInternships } from "@/lib/matching";
 import { RankedInternship, StudentProfile, Application, Internship } from "@/types";
 import InternshipCard from "@/components/InternshipCard";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
+import {
+  groupJobsByLocationBucket,
+  BUCKET_LABELS,
+} from "@/lib/location-filter";
 
 export default function InternshipsPage() {
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
@@ -71,6 +75,11 @@ export default function InternshipsPage() {
     });
   }, [ranked, search, remoteOnly, internOnly, minScore]);
 
+  // Near you first, then remote, then other states, then worldwide.
+  const grouped = useMemo(() => {
+    return groupJobsByLocationBucket(filtered, profile.preferredLocations);
+  }, [filtered, profile]);
+
   const savedIds = new Set(applications.map((a) => a.internshipId));
 
   async function handleSave(id: string) {
@@ -102,6 +111,12 @@ export default function InternshipsPage() {
           )}
           {loadingJobs && <span className="text-zinc-400"> · loading…</span>}
         </p>
+        {profile.preferredLocations.length === 0 && !loadingJobs && (
+          <p className="text-xs text-amber-700 mt-1">
+            Add preferred locations on your Profile to see jobs near you
+            first.
+          </p>
+        )}
       </div>
 
       <div className="mb-6 flex flex-col sm:flex-row gap-3 flex-wrap">
@@ -151,16 +166,28 @@ export default function InternshipsPage() {
         </select>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {filtered.map((internship: RankedInternship) => (
-          <InternshipCard
-            key={internship.id}
-            internship={internship}
-            onSave={handleSave}
-            isSaved={savedIds.has(internship.id)}
-          />
-        ))}
-      </div>
+      {grouped.map((group) => (
+        <div key={group.bucket} className="mb-10">
+          <h2 className="text-lg font-semibold text-zinc-900 mb-4">
+            {group.bucket === "near" && profile.preferredLocations[0]
+              ? `Near you · ${profile.preferredLocations[0]}`
+              : BUCKET_LABELS[group.bucket]}{" "}
+            <span className="text-sm font-normal text-zinc-500">
+              ({group.jobs.length})
+            </span>
+          </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {group.jobs.map((internship: RankedInternship) => (
+              <InternshipCard
+                key={internship.id}
+                internship={internship}
+                onSave={handleSave}
+                isSaved={savedIds.has(internship.id)}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
 
       {!loadingJobs && filtered.length === 0 && (
         <div className="text-center py-16 text-zinc-500">

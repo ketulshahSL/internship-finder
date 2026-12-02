@@ -8,10 +8,12 @@ import { fetchJobById } from "@/lib/jobs/client";
 import { rankInternships } from "@/lib/matching";
 import { RankedInternship, StudentProfile, Application } from "@/types";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 function InternshipDetailInner() {
   const params = useParams();
   const id = params.id as string;
+  const { user } = useAuth();
 
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [internship, setInternship] = useState<RankedInternship | null>(null);
@@ -19,6 +21,9 @@ function InternshipDetailInner() {
   const [coverLetter, setCoverLetter] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genSource, setGenSource] = useState<string | null>(null);
+  const [tailoredResume, setTailoredResume] = useState("");
+  const [generatingResume, setGeneratingResume] = useState(false);
+  const [resumeSource, setResumeSource] = useState<string | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [tone, setTone] = useState<"professional" | "enthusiastic" | "concise">(
     "professional"
@@ -53,9 +58,32 @@ function InternshipDetailInner() {
       internshipTitle: internship.title,
       company: internship.company,
       status: "saved",
+      // Materials generated here are kept with this application, so
+      // the student (and the system) always knows exactly what was
+      // prepared for this role.
+      coverLetter: coverLetter || undefined,
+      tailoredResume: tailoredResume || undefined,
     };
     await upsertApplication(newApp);
     setApplications((prev) => [...prev, newApp]);
+  }
+
+  function downloadText(filename: string, text: string) {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function fileSlug(): string {
+    if (!internship) return "application";
+    return `${internship.company}-${internship.title}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
   }
 
   async function generateCoverLetter() {
@@ -83,6 +111,33 @@ function InternshipDetailInner() {
       );
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function generateTailoredResume() {
+    if (!internship) return;
+    setGeneratingResume(true);
+    setResumeSource(null);
+
+    try {
+      const res = await fetch("/api/tailor-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentProfile: profile,
+          internship,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Generation failed");
+      setTailoredResume(data.tailoredResume);
+      setResumeSource(data.source === "llm" ? `AI (${data.model})` : "Template");
+    } catch (e) {
+      setTailoredResume(
+        e instanceof Error ? `Error: ${e.message}` : "Failed to generate"
+      );
+    } finally {
+      setGeneratingResume(false);
     }
   }
 
@@ -226,6 +281,8 @@ function InternshipDetailInner() {
         </div>
       </div>
 
+      {user ? (
+        <>
       <div className="mt-8 rounded-xl border border-zinc-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-zinc-900">
           Generate tailored cover letter
@@ -269,15 +326,94 @@ function InternshipDetailInner() {
               rows={14}
               className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <button
-              onClick={() => navigator.clipboard.writeText(coverLetter)}
-              className="mt-2 text-sm text-indigo-600 hover:text-indigo-800 font-medium"
-            >
-              Copy to clipboard
-            </button>
+            <div className="mt-2 flex gap-4">
+              <button
+                onClick={() => navigator.clipboard.writeText(coverLetter)}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                Copy to clipboard
+              </button>
+              <button
+                onClick={() =>
+                  downloadText(`cover-letter-${fileSlug()}.txt`, coverLetter)
+                }
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                Download
+              </button>
+            </div>
           </div>
         )}
       </div>
+
+      <div className="mt-8 rounded-xl border border-zinc-200 bg-white p-6 sm:p-8">
+        <h2 className="text-lg font-semibold text-zinc-900">
+          Generate tailored resume
+        </h2>
+        <p className="text-sm text-zinc-600 mt-1">
+          Reorders and emphasizes your real experience and skills for this
+          role. Nothing is invented — every job, date, and skill comes
+          from your profile and uploaded resume. Review it before sending,
+          and saving the job keeps this version with your application.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            onClick={generateTailoredResume}
+            disabled={generatingResume}
+            className="inline-flex items-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
+          >
+            {generatingResume ? "Generating…" : "Generate tailored resume"}
+          </button>
+          {resumeSource && (
+            <span className="text-xs text-zinc-500">Source: {resumeSource}</span>
+          )}
+        </div>
+
+        {tailoredResume && (
+          <div className="mt-4">
+            <textarea
+              value={tailoredResume}
+              onChange={(e) => setTailoredResume(e.target.value)}
+              rows={18}
+              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <div className="mt-2 flex gap-4">
+              <button
+                onClick={() => navigator.clipboard.writeText(tailoredResume)}
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                Copy to clipboard
+              </button>
+              <button
+                onClick={() =>
+                  downloadText(`resume-${fileSlug()}.txt`, tailoredResume)
+                }
+                className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                Download
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+        </>
+      ) : (
+        <div className="mt-8 rounded-xl border border-amber-300 bg-amber-50 p-6">
+          <h2 className="text-lg font-semibold text-amber-900">
+            Sign in to create application materials
+          </h2>
+          <p className="text-sm text-amber-800 mt-1">
+            A tailored cover letter and resume need your account — we keep
+            them saved with each job you apply to, so you always know
+            exactly what was sent where.{" "}
+            <Link href="/auth" className="font-medium underline">
+              Sign in or create a free account
+            </Link>
+            .
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -53,6 +53,7 @@ export interface Application {
   appliedAt?: string;
   notes?: string;
   coverLetter?: string;
+  tailoredResume?: string;
   tailoredResumeNotes?: string;
 }
 

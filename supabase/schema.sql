@@ -35,9 +35,13 @@ create table if not exists public.applications (
   applied_at date,
   notes text,
   cover_letter text,
+  tailored_resume text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
+
+-- Tailored-resume column for databases created before it existed.
+alter table public.applications add column if not exists tailored_resume text;
 
 create index if not exists applications_user_id_idx on public.applications(user_id);
 

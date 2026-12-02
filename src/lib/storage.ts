@@ -166,7 +166,7 @@ export async function upsertApplication(app: Application): Promise<void> {
   if (userId) {
     const supabase = createClient();
     if (supabase) {
-      await supabase.from("applications").upsert({
+      const base = {
         id: app.id,
         user_id: userId,
         internship_id: app.internshipId,
@@ -177,7 +177,16 @@ export async function upsertApplication(app: Application): Promise<void> {
         notes: app.notes ?? null,
         cover_letter: app.coverLetter ?? null,
         updated_at: new Date().toISOString(),
-      });
+      };
+      // tailored_resume may not exist yet on databases set up before
+      // the column was added: retry without it rather than failing
+      // the whole save. The ALTER TABLE in schema.sql adds it.
+      const { error } = await supabase
+        .from("applications")
+        .upsert({ ...base, tailored_resume: app.tailoredResume ?? null });
+      if (error && error.message.includes("tailored_resume")) {
+        await supabase.from("applications").upsert(base);
+      }
     }
   }
 }
@@ -214,5 +223,6 @@ function mapDbApplication(row: Record<string, unknown>): Application {
     appliedAt: (row.applied_at as string) || undefined,
     notes: (row.notes as string) || undefined,
     coverLetter: (row.cover_letter as string) || undefined,
+    tailoredResume: (row.tailored_resume as string) || undefined,
   };
 }

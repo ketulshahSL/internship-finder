@@ -150,6 +150,31 @@ export default function ApplicationsPage() {
                   />
                 </div>
 
+                {(app.coverLetter || app.tailoredResume) && (
+                  <div className="mt-3 space-y-2">
+                    {app.coverLetter && (
+                      <details>
+                        <summary className="text-sm font-medium text-indigo-600 cursor-pointer">
+                          Cover letter saved with this application
+                        </summary>
+                        <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700 whitespace-pre-wrap">
+                          {app.coverLetter}
+                        </pre>
+                      </details>
+                    )}
+                    {app.tailoredResume && (
+                      <details>
+                        <summary className="text-sm font-medium text-indigo-600 cursor-pointer">
+                          Tailored resume saved with this application
+                        </summary>
+                        <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700 whitespace-pre-wrap">
+                          {app.tailoredResume}
+                        </pre>
+                      </details>
+                    )}
+                  </div>
+                )}
+
                 {internship && (
                   <div className="mt-3 flex gap-3 text-sm">
                     <a

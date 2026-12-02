@@ -88,6 +88,7 @@ export default function PracticePage() {
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const reviewRef = useRef<HTMLDivElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
   const scrollAfterSaveRef = useRef(false);
 
   const selectedJob = useMemo(
@@ -281,8 +282,17 @@ export default function PracticePage() {
   const answeredCount = Object.keys(answers).length;
   const answeredAll = answeredCount >= questions.length;
 
-  function jumpToQuestion(index: number) {
-    setCurrent(index);
+  // Submitting shows the feedback view at the top of the page — scroll
+  // to it, or a click from further down the page looks like nothing
+  // happened.
+  function submitForFeedback() {
+    setShowSummary(true);
+    setTimeout(() => {
+      summaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 100);
+  }
+
+  function jumpToQuestion(index: number) {    setCurrent(index);
     setShowSummary(false);
     if (answers[index]) {
       setTimeout(() => {
@@ -350,7 +360,7 @@ export default function PracticePage() {
             Answered {answeredCount} of {questions.length}
           </span>
           <button
-            onClick={() => setShowSummary(true)}
+            onClick={submitForFeedback}
             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >
             Submit for feedback →
@@ -364,7 +374,10 @@ export default function PracticePage() {
       )}
 
       {showSummary && (
-        <div className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+        <div
+          ref={summaryRef}
+          className="mt-6 rounded-xl border border-zinc-200 bg-white p-4 scroll-mt-20"
+        >
           <h2 className="text-base font-semibold text-zinc-900">
             Your feedback
           </h2>
@@ -700,7 +713,7 @@ export default function PracticePage() {
                 </button>
               ) : (
                 <button
-                  onClick={() => setShowSummary(true)}
+                  onClick={submitForFeedback}
                   className="mt-4 ml-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
                 >
                   Submit for feedback →

@@ -5,19 +5,25 @@ import { mockStudent } from "@/lib/mock-data";
 import { StudentProfile } from "@/types";
 import ProfileForm from "@/components/ProfileForm";
 import { loadProfile, saveProfile } from "@/lib/storage";
+import { mergeResumeIntoProfile } from "@/lib/profile-merge";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 export default function ProfilePage() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [resumeName, setResumeName] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
   const [parseMessage, setParseMessage] = useState<string | null>(null);
 
+  // Reload whenever the signed-in user changes (sign in / sign out),
+  // so a logged-out visitor never keeps seeing the previous account's
+  // profile, and signing back in restores the account's own data.
   useEffect(() => {
     loadProfile(mockStudent).then((p) => {
       setProfile(p);
-      if (p.resumeFileName) setResumeName(p.resumeFileName);
+      setResumeName(p.resumeFileName ?? null);
     });
-  }, []);
+  }, [user]);
 
   async function handleSave(updated: StudentProfile): Promise<string | null> {
     setProfile(updated);
@@ -54,53 +60,11 @@ export default function ProfilePage() {
         return;
       }
 
-      const mergedSkills = Array.from(
-        new Set([...(profile.skills || []), ...(data.skills || [])])
+      const updated = mergeResumeIntoProfile(
+        profile,
+        { ...data, fileName: data.fileName || file.name },
+        mockStudent
       );
-
-      // Fill contact/education fields from the resume, but never
-      // overwrite values the student already entered: only replace a
-      // field that is blank or still holds the demo placeholder.
-      const pick = <T,>(
-        field: keyof StudentProfile,
-        extracted: T | undefined,
-        current: T
-      ): T =>
-        extracted !== undefined &&
-        (current === undefined ||
-          current === "" ||
-          (mockStudent as unknown as Record<string, unknown>)[field as string] ===
-            current)
-          ? extracted
-          : current;
-
-      const updated: StudentProfile = {
-        ...profile,
-        resumeFileName: data.fileName || file.name,
-        resumeText: data.text,
-        skills: mergedSkills,
-        bio:
-          profile.bio && profile.bio !== mockStudent.bio
-            ? profile.bio
-            : data.summary || profile.bio,
-        name: pick("name", data.name, profile.name),
-        email: pick("email", data.email, profile.email),
-        university: pick("university", data.university, profile.university),
-        major: pick("major", data.major, profile.major),
-        graduationYear: pick(
-          "graduationYear",
-          data.graduationYear,
-          profile.graduationYear
-        ),
-        gpa: pick("gpa", data.gpa, profile.gpa),
-        preferredLocations:
-          data.location &&
-          (profile.preferredLocations.length === 0 ||
-            JSON.stringify(profile.preferredLocations) ===
-              JSON.stringify(mockStudent.preferredLocations))
-            ? [data.location]
-            : profile.preferredLocations,
-      };
 
       setProfile(updated);
       setResumeName(updated.resumeFileName || file.name);

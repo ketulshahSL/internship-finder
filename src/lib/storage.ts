@@ -7,35 +7,50 @@
 import { StudentProfile, Application } from "@/types";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
-const PROFILE_KEY = "studentProfile";
-const APPS_KEY = "applications";
+const PROFILE_KEY_BASE = "studentProfile";
+const APPS_KEY_BASE = "applications";
+
+// Local copies are scoped per signed-in user (or "guest" when logged
+// out) so one person's saved profile can never seed another person's
+// form on a shared browser. The old unscoped key is left unread and
+// removed on save.
+function scopedKey(base: string, userId: string | null): string {
+  return userId ? `${base}:${userId}` : `${base}:guest`;
+}
+
+async function currentUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = createClient();
+  if (!supabase) return null;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user?.id ?? null;
+}
 
 export async function loadProfile(
   fallback: StudentProfile
 ): Promise<StudentProfile> {
   if (typeof window === "undefined") return fallback;
 
-  if (isSupabaseConfigured()) {
+  const userId = await currentUserId();
+
+  if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("user_id", user.id)
-          .single();
-        if (data) {
-          return mapDbProfile(data, fallback);
-        }
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("user_id", userId)
+        .single();
+      if (data) {
+        return mapDbProfile(data, fallback);
       }
     }
   }
 
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
+    const raw = localStorage.getItem(scopedKey(PROFILE_KEY_BASE, userId));
     if (raw) return { ...fallback, ...JSON.parse(raw) };
   } catch {}
   return fallback;
@@ -46,35 +61,38 @@ export async function saveProfile(
 ): Promise<string | null> {
   if (typeof window === "undefined") return null;
 
-  // Always keep a local copy for offline / demo
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  const userId = await currentUserId();
 
-  if (isSupabaseConfigured()) {
+  // Always keep a local copy for offline / demo, scoped to this user.
+  localStorage.setItem(
+    scopedKey(PROFILE_KEY_BASE, userId),
+    JSON.stringify(profile)
+  );
+  try {
+    localStorage.removeItem(PROFILE_KEY_BASE);
+  } catch {}
+
+  if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { error } = await supabase.from("profiles").upsert({
-          user_id: user.id,
-          name: profile.name,
-          email: profile.email,
-          university: profile.university,
-          major: profile.major,
-          graduation_year: profile.graduationYear ?? null,
-          gpa: profile.gpa ?? null,
-          skills: profile.skills,
-          preferred_locations: profile.preferredLocations,
-          preferred_industries: profile.preferredIndustries,
-          remote_preference: profile.remotePreference,
-          bio: profile.bio ?? null,
-          resume_text: profile.resumeText ?? null,
-          resume_file_name: profile.resumeFileName ?? null,
-          updated_at: new Date().toISOString(),
-        });
-        if (error) return error.message;
-      }
+      const { error } = await supabase.from("profiles").upsert({
+        user_id: userId,
+        name: profile.name,
+        email: profile.email,
+        university: profile.university,
+        major: profile.major,
+        graduation_year: profile.graduationYear ?? null,
+        gpa: profile.gpa ?? null,
+        skills: profile.skills,
+        preferred_locations: profile.preferredLocations,
+        preferred_industries: profile.preferredIndustries,
+        remote_preference: profile.remotePreference,
+        bio: profile.bio ?? null,
+        resume_text: profile.resumeText ?? null,
+        resume_file_name: profile.resumeFileName ?? null,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) return error.message;
     }
   }
   return null;
@@ -85,27 +103,24 @@ export async function loadApplications(
 ): Promise<Application[]> {
   if (typeof window === "undefined") return fallback;
 
-  if (isSupabaseConfigured()) {
+  const userId = await currentUserId();
+
+  if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { data } = await supabase
-          .from("applications")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false });
-        if (data && data.length > 0) {
-          return data.map(mapDbApplication);
-        }
+      const { data } = await supabase
+        .from("applications")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+      if (data && data.length > 0) {
+        return data.map(mapDbApplication);
       }
     }
   }
 
   try {
-    const raw = localStorage.getItem(APPS_KEY);
+    const raw = localStorage.getItem(scopedKey(APPS_KEY_BASE, userId));
     if (raw) return JSON.parse(raw);
   } catch {}
   return fallback;
@@ -113,7 +128,14 @@ export async function loadApplications(
 
 export async function saveApplications(apps: Application[]): Promise<void> {
   if (typeof window === "undefined") return;
-  localStorage.setItem(APPS_KEY, JSON.stringify(apps));
+  const userId = await currentUserId();
+  localStorage.setItem(
+    scopedKey(APPS_KEY_BASE, userId),
+    JSON.stringify(apps)
+  );
+  try {
+    localStorage.removeItem(APPS_KEY_BASE);
+  } catch {}
 
   // For simplicity in Phase 2 we still primarily use localStorage for apps
   // and sync individual upserts when Supabase is present.
@@ -129,28 +151,24 @@ export async function upsertApplication(app: Application): Promise<void> {
     idx >= 0
       ? existing.map((a, i) => (i === idx ? app : a))
       : [...existing, app];
-  localStorage.setItem(APPS_KEY, JSON.stringify(next));
+  const userId = await currentUserId();
+  localStorage.setItem(scopedKey(APPS_KEY_BASE, userId), JSON.stringify(next));
 
-  if (isSupabaseConfigured()) {
+  if (userId) {
     const supabase = createClient();
     if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.from("applications").upsert({
-          id: app.id,
-          user_id: user.id,
-          internship_id: app.internshipId,
-          internship_title: app.internshipTitle,
-          company: app.company,
-          status: app.status,
-          applied_at: app.appliedAt ?? null,
-          notes: app.notes ?? null,
-          cover_letter: app.coverLetter ?? null,
-          updated_at: new Date().toISOString(),
-        });
-      }
+      await supabase.from("applications").upsert({
+        id: app.id,
+        user_id: userId,
+        internship_id: app.internshipId,
+        internship_title: app.internshipTitle,
+        company: app.company,
+        status: app.status,
+        applied_at: app.appliedAt ?? null,
+        notes: app.notes ?? null,
+        cover_letter: app.coverLetter ?? null,
+        updated_at: new Date().toISOString(),
+      });
     }
   }
 }

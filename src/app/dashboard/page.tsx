@@ -30,6 +30,12 @@ export default function DashboardPage() {
     let cancelled = false;
     fetchJobs({
       companies: user ? (profile.targetCompanies ?? []) : [],
+      ...(user
+        ? {
+            major: profile.major,
+            where: profile.preferredLocations?.[0] ?? "",
+          }
+        : {}),
     }).then(({ jobs: liveJobs }) => {
       if (!cancelled) {
         setJobs(liveJobs);
@@ -40,7 +46,12 @@ export default function DashboardPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, profile.targetCompanies?.join(",")]);
+  }, [
+    user,
+    profile.targetCompanies?.join(","),
+    profile.major,
+    profile.preferredLocations?.[0],
+  ]);
 
   useEffect(() => {
     const rankedList = rankInternships(jobs, profile);

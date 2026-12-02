@@ -10,6 +10,10 @@ import {
   groupJobsByLocationBucket,
   BUCKET_LABELS,
 } from "@/lib/location-filter";
+import {
+  detectMajorFamily,
+  isFamilyJob,
+} from "@/lib/major-families";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 export default function InternshipsPage() {
@@ -35,6 +39,11 @@ export default function InternshipsPage() {
   // the company list lives on the account's profile.
   const targetCompanies = user ? (profile.targetCompanies ?? []) : [];
   const companiesKey = targetCompanies.join(",");
+  // The major and first preferred location personalize the feed:
+  // the major family's employer boards plus the Adzuna/JSearch
+  // aggregators (key-gated server-side).
+  const majorKey = user ? profile.major : "";
+  const whereKey = user ? (profile.preferredLocations[0] ?? "") : "";
 
   useEffect(() => {
     let cancelled = false;
@@ -42,6 +51,10 @@ export default function InternshipsPage() {
     const qs = useLive ? "live=1" : "live=0";
     const params = new URLSearchParams(qs);
     if (companiesKey) params.set("companies", companiesKey);
+    if (user) {
+      params.set("major", majorKey);
+      if (whereKey) params.set("where", whereKey);
+    }
     fetch(`/api/jobs?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
@@ -61,7 +74,7 @@ export default function InternshipsPage() {
     return () => {
       cancelled = true;
     };
-  }, [useLive, companiesKey]);
+  }, [useLive, companiesKey, majorKey, whereKey, user]);
 
   const ranked = useMemo(() => {
     return rankInternships(jobs, profile);
@@ -92,6 +105,20 @@ export default function InternshipsPage() {
   const grouped = useMemo(() => {
     return groupJobsByLocationBucket(filtered, profile.preferredLocations);
   }, [filtered, profile]);
+
+  // "For your major" rail: the best-matching roles for the student's
+  // declared major, pulled up above the location buckets. Hidden
+  // under "Saved only" (that view is for saved roles, not discovery).
+  const majorFamily = useMemo(
+    () => (user && profile.major ? detectMajorFamily(profile.major) : null),
+    [user, profile.major]
+  );
+  const majorJobs = useMemo(() => {
+    if (!majorFamily || savedOnly) return [];
+    return filtered
+      .filter((j) => isFamilyJob(majorFamily, j.title, j.description))
+      .slice(0, 6);
+  }, [filtered, majorFamily, savedOnly]);
 
   async function handleSave(id: string) {
     if (savedIds.has(id)) return;
@@ -191,6 +218,27 @@ export default function InternshipsPage() {
         </select>
       </div>
 
+      {majorJobs.length > 0 && (
+        <div className="mb-10">
+          <h2 className="text-lg font-semibold text-zinc-900 mb-4">
+            For your major · {profile.major}{" "}
+            <span className="text-sm font-normal text-zinc-500">
+              ({majorJobs.length})
+            </span>
+          </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {majorJobs.map((internship: RankedInternship) => (
+              <InternshipCard
+                key={internship.id}
+                internship={internship}
+                onSave={handleSave}
+                isSaved={savedIds.has(internship.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {grouped.map((group) => (
         <div key={group.bucket} className="mb-10">
           <h2 className="text-lg font-semibold text-zinc-900 mb-4">
@@ -213,6 +261,25 @@ export default function InternshipsPage() {
           </div>
         </div>
       ))}
+
+      {(sources.includes("Adzuna") || sources.includes("JSearch")) && (
+        <p className="text-center text-xs text-zinc-400 pb-4">
+          Additional listings via{" "}
+          {sources.includes("Adzuna") && (
+            <a
+              href="https://www.adzuna.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              Adzuna
+            </a>
+          )}
+          {sources.includes("Adzuna") && sources.includes("JSearch") && " and "}
+          {sources.includes("JSearch") &&
+            "JSearch (Indeed · LinkedIn · ZipRecruiter · Glassdoor)"}
+        </p>
+      )}
 
       {!loadingJobs && filtered.length === 0 && (
         <div className="text-center py-16 text-zinc-500">

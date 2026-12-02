@@ -39,7 +39,7 @@ export interface Internship {
   postedDate: string;
   deadline?: string;
   salary?: string;
-  source: "handshake" | "linkedin" | "indeed" | "company" | "other" | "remotive" | "greenhouse";
+  source: "handshake" | "linkedin" | "indeed" | "company" | "other" | "remotive" | "greenhouse" | "adzuna" | "jsearch";
 }
 
 export interface RankedInternship extends Internship {

@@ -44,7 +44,15 @@ function InternshipDetailInner() {
     let cancelled = false;
     async function load() {
       setLoaded(false);
-      const found = await fetchJobById(id);
+      const found = await fetchJobById(
+        id,
+        user
+          ? {
+              major: profile.major,
+              where: profile.preferredLocations?.[0] ?? "",
+            }
+          : undefined
+      );
       if (!cancelled) {
         setInternship(found ? rankInternships([found], profile)[0] : null);
         setLoaded(true);

@@ -1,4 +1,5 @@
 import { Internship, RankedInternship, StudentProfile } from "@/types";
+import { detectMajorFamily } from "./major-families";
 
 /**
  * Improved Phase 2 matching algorithm.
@@ -114,49 +115,19 @@ function calculateMatch(
   // --- 4. Major alignment (max 12) ---
   const titleLower = normalize(internship.title);
   const descLower = normalize(internship.description);
-  // Was CS-only, so finance, nursing, design, and other majors could
-  // never earn alignment points. Same +12/+6 shape, keyed off the
-  // student's own major family.
-  const majorAlignments: { major: string[]; title: string[] }[] = [
-    {
-      major: ["computer", "software", "data", "information", "ai", "machine learning", "cyber"],
-      title: ["software", "engineer", "developer", "data", "machine learning", "ai ", "research", "security", "cloud", "devops"],
-    },
-    {
-      major: ["financ", "econom", "account", "business"],
-      title: ["financ", "analyst", "accounting", "bank", "business", "consult", "audit", "treasury"],
-    },
-    {
-      major: ["marketing", "communication", "public relations", "advertis"],
-      title: ["marketing", "communication", "social media", "content", "brand", "advertis"],
-    },
-    {
-      major: ["nurs", "health", "biolog", "pre-med", "medicine", "clinical", "pharm"],
-      title: ["nurs", "health", "clinical", "medical", "patient", "lab", "pharm"],
-    },
-    {
-      major: ["mechanic", "electrical", "civil", "chemical", "aerospace", "industrial", "biomedical", "engineering"],
-      title: ["engineer", "mechanical", "electrical", "civil", "manufacturing", "design", "quality"],
-    },
-    {
-      major: ["psycholog", "sociolog", "human resources", "hr"],
-      title: ["human resources", "recruit", "psych", "counsel", "people", "talent"],
-    },
-    {
-      major: ["design", "graphic", "art", "film", "media"],
-      title: ["design", "graphic", "ux", "ui", "creative", "video", "motion"],
-    },
-  ];
-  const alignment = majorAlignments.find((a) =>
-    a.major.some((k) => majorLower.includes(k))
-  );
-  if (alignment) {
-    if (alignment.title.some((k) => titleLower.includes(k))) {
+  // Keyed off the student's own major family (shared taxonomy in
+  // major-families.ts, so matching, board coverage, and aggregator
+  // queries all agree on what "for this major" means). Same +12/+6
+  // shape as the original CS-only version; families with no title
+  // keywords (general/undecided) earn no alignment points.
+  const family = detectMajorFamily(profile.major);
+  if (family.titleKeywords.length > 0) {
+    if (family.titleKeywords.some((k) => titleLower.includes(k))) {
       score += 12;
       reasons.push("Strongly aligned with your major");
     } else if (
-      alignment.major.some((k) => descLower.includes(k)) ||
-      alignment.title.some((k) => descLower.includes(k))
+      family.majorKeywords.some((k) => descLower.includes(k)) ||
+      family.titleKeywords.some((k) => descLower.includes(k))
     ) {
       score += 6;
     }

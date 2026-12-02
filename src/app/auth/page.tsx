@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { createClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup" | "magic" | "reset";
 
@@ -22,8 +21,6 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [major, setMajor] = useState("");
-  const [college, setCollege] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -77,28 +74,6 @@ export default function AuthPage() {
       } else if (mode === "signup") {
         err = await signUpWithEmail(email, password, name);
         if (!err) {
-          // Save the major + college captured at registration onto
-          // the profile row, so the feed is personalized from the
-          // first sign-in. Best-effort: the profile form stays the
-          // fallback if this write fails.
-          try {
-            const supabase = createClient();
-            if (supabase) {
-              const { data } = await supabase.auth.getUser();
-              const uid = data.user?.id;
-              if (uid) {
-                await supabase.from("profiles").upsert({
-                  user_id: uid,
-                  name,
-                  email,
-                  major,
-                  university: college,
-                });
-              }
-            }
-          } catch {
-            /* profile form remains the fallback */
-          }
           setMessage(
             "Check your email to confirm your account (if confirmation is enabled)."
           );
@@ -171,36 +146,6 @@ export default function AuthPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
-            />
-          </div>
-        )}
-        {mode === "signup" && (
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 mb-1">
-              Major
-            </label>
-            <input
-              type="text"
-              required
-              value={major}
-              onChange={(e) => setMajor(e.target.value)}
-              placeholder="e.g., Nursing, Finance, Undecided"
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
-            />
-          </div>
-        )}
-        {mode === "signup" && (
-          <div>
-            <label className="block text-sm font-medium text-zinc-700 mb-1">
-              College
-            </label>
-            <input
-              type="text"
-              required
-              value={college}
-              onChange={(e) => setCollege(e.target.value)}
-              placeholder="e.g., The University of Texas at Dallas"
               className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400"
             />
           </div>

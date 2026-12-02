@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { mockStudent } from "@/lib/mock-data";
 import { StudentProfile } from "@/types";
 import ProfileForm from "@/components/ProfileForm";
+import LinkedinSuggestions from "@/components/LinkedinSuggestions";
 import { loadProfile, saveProfile } from "@/lib/storage";
 import { mergeResumeIntoProfile } from "@/lib/profile-merge";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -202,6 +203,8 @@ export default function ProfilePage() {
           missingFields={missing}
         />
       </div>
+
+      <LinkedinSuggestions profile={profile} />
     </div>
   );
 }

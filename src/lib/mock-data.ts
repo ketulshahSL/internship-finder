@@ -20,6 +20,7 @@ export const mockStudent: StudentProfile = {
   ],
   preferredLocations: ["San Francisco", "New York", "Remote", "Austin"],
   preferredIndustries: ["Technology", "FinTech", "AI/ML", "Startups"],
+  targetCompanies: [],
   remotePreference: "any",
   bio: "Junior CS student passionate about AI and building products that help people. Looking for summer 2026 internships.",
 };

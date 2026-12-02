@@ -17,12 +17,15 @@ create table if not exists public.profiles (
   resume_text text,
   resume_file_name text,
   linkedin_url text,
+  target_companies text[] default '{}',
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
 
 -- LinkedIn column for databases created before it existed.
 alter table public.profiles add column if not exists linkedin_url text;
+-- Target-companies column for databases created before it existed.
+alter table public.profiles add column if not exists target_companies text[] default '{}';
 
 -- Applications tracker
 create table if not exists public.applications (

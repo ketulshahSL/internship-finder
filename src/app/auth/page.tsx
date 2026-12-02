@@ -31,6 +31,14 @@ export default function AuthPage() {
         <p className="text-zinc-700 mb-4">
           Signed in as <strong>{user.email}</strong>
         </p>
+        <p className="mb-4">
+          <Link
+            href="/profile?onboarding=1"
+            className="text-indigo-600 font-medium hover:text-indigo-800"
+          >
+            Set your locations &amp; target companies →
+          </Link>
+        </p>
         <Link
           href="/dashboard"
           className="text-indigo-600 font-medium hover:text-indigo-800"

@@ -92,14 +92,26 @@ export async function saveProfile(
         resume_file_name: profile.resumeFileName ?? null,
         updated_at: new Date().toISOString(),
       };
-      // linkedin_url may not exist yet on databases set up before the
-      // column was added: retry without it rather than failing the
-      // whole save. The ALTER TABLE in schema.sql adds it permanently.
-      let { error } = await supabase
-        .from("profiles")
-        .upsert({ ...base, linkedin_url: profile.linkedinUrl || null });
-      if (error && error.message.includes("linkedin_url")) {
-        ({ error } = await supabase.from("profiles").upsert(base));
+      // linkedin_url / target_companies may not exist yet on
+      // databases set up before those columns were added: if the
+      // upsert names a missing column, drop it and retry rather than
+      // failing the whole save. The ALTER TABLEs in schema.sql add
+      // them permanently.
+      const payload: Record<string, unknown> = {
+        ...base,
+        linkedin_url: profile.linkedinUrl || null,
+        target_companies: profile.targetCompanies,
+      };
+      let error: { message: string } | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await supabase.from("profiles").upsert(payload);
+        error = res.error;
+        if (!error) break;
+        const missing = ["linkedin_url", "target_companies"].find((c) =>
+          error!.message.includes(c)
+        );
+        if (!missing) break;
+        delete payload[missing];
       }
       if (error) return error.message;
     }
@@ -210,6 +222,7 @@ function mapDbProfile(row: Record<string, unknown>, fallback: StudentProfile): S
     resumeText: (row.resume_text as string | null) ?? undefined,
     resumeFileName: (row.resume_file_name as string | null) ?? undefined,
     linkedinUrl: (row.linkedin_url as string | null) || "",
+    targetCompanies: (row.target_companies as string[] | null) ?? [],
   };
 }
 

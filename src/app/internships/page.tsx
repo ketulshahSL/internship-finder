@@ -10,8 +10,10 @@ import {
   groupJobsByLocationBucket,
   BUCKET_LABELS,
 } from "@/lib/location-filter";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 export default function InternshipsPage() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [applications, setApplications] = useState<Application[]>([]);
   const [jobs, setJobs] = useState<Internship[]>(mockInternships);
@@ -28,11 +30,18 @@ export default function InternshipsPage() {
     loadApplications([]).then(setApplications);
   }, []);
 
+  // Target-company boards are checked only for signed-in accounts:
+  // the company list lives on the account's profile.
+  const targetCompanies = user ? (profile.targetCompanies ?? []) : [];
+  const companiesKey = targetCompanies.join(",");
+
   useEffect(() => {
     let cancelled = false;
     setLoadingJobs(true);
     const qs = useLive ? "live=1" : "live=0";
-    fetch(`/api/jobs?${qs}`)
+    const params = new URLSearchParams(qs);
+    if (companiesKey) params.set("companies", companiesKey);
+    fetch(`/api/jobs?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
@@ -51,7 +60,7 @@ export default function InternshipsPage() {
     return () => {
       cancelled = true;
     };
-  }, [useLive]);
+  }, [useLive, companiesKey]);
 
   const ranked = useMemo(() => {
     return rankInternships(jobs, profile);
@@ -115,6 +124,11 @@ export default function InternshipsPage() {
           <p className="text-xs text-amber-700 mt-1">
             Add preferred locations on your Profile to see jobs near you
             first.
+          </p>
+        )}
+        {targetCompanies.length > 0 && !loadingJobs && (
+          <p className="text-xs text-zinc-500 mt-1">
+            Also checking the job boards of: {targetCompanies.join(", ")}
           </p>
         )}
       </div>

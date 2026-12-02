@@ -10,6 +10,9 @@ export interface StudentProfile {
   skills: string[];
   preferredLocations: string[];
   preferredIndustries: string[];
+  /** Companies the student asked us to watch: up to 5, checked
+   *  directly on their Greenhouse/Lever job boards. */
+  targetCompanies: string[];
   remotePreference: "remote" | "hybrid" | "onsite" | "any";
   bio?: string;
   resumeText?: string;

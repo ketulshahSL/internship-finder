@@ -7,6 +7,7 @@ import { fetchJobs } from "@/lib/jobs/client";
 import { loadProfile, loadApplications, upsertApplication } from "@/lib/storage";
 import { rankInternships } from "@/lib/matching";
 import { groupJobsByLocationBucket } from "@/lib/location-filter";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   RankedInternship,
   Application,
@@ -16,6 +17,7 @@ import {
 import InternshipCard from "@/components/InternshipCard";
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<StudentProfile>(mockStudent);
   const [jobs, setJobs] = useState<Internship[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
@@ -26,7 +28,9 @@ export default function DashboardPage() {
     loadProfile(mockStudent).then(setProfile);
     loadApplications(mockApplications).then(setApplications);
     let cancelled = false;
-    fetchJobs().then(({ jobs: liveJobs }) => {
+    fetchJobs({
+      companies: user ? (profile.targetCompanies ?? []) : [],
+    }).then(({ jobs: liveJobs }) => {
       if (!cancelled) {
         setJobs(liveJobs);
         setLoadingJobs(false);
@@ -35,7 +39,8 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, profile.targetCompanies?.join(",")]);
 
   useEffect(() => {
     const rankedList = rankInternships(jobs, profile);

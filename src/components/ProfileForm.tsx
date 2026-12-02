@@ -24,6 +24,9 @@ export default function ProfileForm({
   const [industriesInput, setIndustriesInput] = useState(
     profile.preferredIndustries.join(", ")
   );
+  const [companiesInput, setCompaniesInput] = useState(
+    (profile.targetCompanies ?? []).join(", ")
+  );
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [linkedinError, setLinkedinError] = useState<string | null>(null);
@@ -54,6 +57,7 @@ export default function ProfileForm({
     setSkillsInput(initialProfile.skills.join(", "));
     setLocationsInput(initialProfile.preferredLocations.join(", "));
     setIndustriesInput(initialProfile.preferredIndustries.join(", "));
+    setCompaniesInput((initialProfile.targetCompanies ?? []).join(", "));
   }, [initialProfile]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -83,6 +87,25 @@ export default function ProfileForm({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
+      // Up to 5 companies, de-duplicated: we check each one's own
+      // job board for internships.
+      targetCompanies: [
+        ...new Set(
+          companiesInput
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((s) => s.toLowerCase())
+        ),
+      ]
+        .slice(0, 5)
+        .map(
+          (lower) =>
+            companiesInput
+              .split(",")
+              .map((s) => s.trim())
+              .find((s) => s.toLowerCase() === lower)!
+        ),
     };
     const err = await onSave(updated);
     if (err) {
@@ -272,6 +295,23 @@ export default function ProfileForm({
           placeholder="Technology, FinTech, AI/ML..."
           className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-zinc-700 mb-1">
+          Companies you&apos;re interested in (up to 5, comma-separated)
+        </label>
+        <input
+          type="text"
+          value={companiesInput}
+          onChange={(e) => setCompaniesInput(e.target.value)}
+          placeholder="AT&T, Texas Instruments, American Airlines..."
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <p className="mt-1 text-xs text-zinc-500">
+          We&apos;ll check each company&apos;s own job board for internships.
+          Only companies on Greenhouse or Lever can be checked this way.
+        </p>
       </div>
 
       <div>

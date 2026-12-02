@@ -42,6 +42,15 @@ export default function ProfilePage() {
   const [parsing, setParsing] = useState(false);
   const [parseMessage, setParseMessage] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  // After signing up, new accounts land here to set the preferences
+  // that personalize the feed: locations + companies to watch.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("onboarding") === "1") {
+      setShowOnboarding(true);
+    }
+  }, []);
 
   // Reload whenever the signed-in user changes (sign in / sign out),
   // so a logged-out visitor never keeps seeing the previous account's
@@ -120,6 +129,23 @@ export default function ProfilePage() {
       <p className="text-zinc-600 mb-8">
         This information powers match ranking and cover letter generation.
       </p>
+
+      {showOnboarding && (
+        <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+          <p className="text-sm text-indigo-900">
+            <span className="font-semibold">Welcome!</span> Set your
+            preferred locations below, and list up to 5 companies
+            you&apos;re interested in — we&apos;ll check those
+            companies&apos; own job boards for internships near you.
+          </p>
+          <button
+            onClick={() => setShowOnboarding(false)}
+            className="mt-2 text-sm font-medium text-indigo-700 hover:text-indigo-900"
+          >
+            Got it
+          </button>
+        </div>
+      )}
 
       <div className="mb-10 rounded-xl border border-zinc-200 bg-white p-6">
         <h2 className="font-semibold text-zinc-900 mb-3">Resume</h2>

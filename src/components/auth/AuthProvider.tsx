@@ -21,6 +21,8 @@ type AuthContextValue = {
     fullName?: string
   ) => Promise<string | null>;
   signInWithMagicLink: (email: string) => Promise<string | null>;
+  sendEmailOtp: (email: string, fullName?: string) => Promise<string | null>;
+  verifyEmailOtp: (email: string, token: string) => Promise<string | null>;
   resetPassword: (email: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 };
@@ -99,6 +101,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error?.message ?? null;
   }
 
+  // Email OTP code: same signInWithOtp call as the magic link, but no
+  // redirect — the user types the 6-digit code from the email instead.
+  // The code only reaches the inbox if the project's Magic Link email
+  // template contains the {{ .Token }} variable (dashboard setting).
+  // A new user is created and signed in on verify; an existing user is
+  // signed in. The optional name lands in user metadata, which the
+  // handle_new_user trigger copies into the new profile row.
+  async function sendEmailOtp(email: string, fullName?: string) {
+    const supabase = createClient();
+    if (!supabase) return "Supabase is not configured";
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+        ...(fullName ? { data: { full_name: fullName } } : {}),
+      },
+    });
+    return error?.message ?? null;
+  }
+
+  async function verifyEmailOtp(email: string, token: string) {
+    const supabase = createClient();
+    if (!supabase) return "Supabase is not configured";
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: "email",
+    });
+    return error?.message ?? null;
+  }
+
   async function resetPassword(email: string) {
     const supabase = createClient();
     if (!supabase) return "Supabase is not configured";
@@ -126,6 +159,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithMagicLink,
+        sendEmailOtp,
+        verifyEmailOtp,
         resetPassword,
         signOut,
       }}
